@@ -8,6 +8,7 @@ build-ui:
 
 build-go:
 	@echo "Compiling native Go binary..."
+	@mkdir -p bin
 	go build -trimpath -o bin/cups-webui ./cmd/cups-webui
 
 build-universal: build-ui

@@ -6,7 +6,7 @@ The optional, one-time Installer launch is best effort. The postinstall helper o
 
 ## Build
 
-Run `bash packaging/macos/build.sh` on a Mac with the Xcode Command Line Tools, Node 24/npm and the Go toolchain specified in go.mod. This builds a universal app and an unsigned test package; the older Swift launcher is retained for history only. Sign with Developer ID and notarize before any broader rollout.
+Run `bash packaging/macos/build.sh` on a Mac with the Xcode Command Line Tools, Node 24/npm and the Go toolchain specified in go.mod. This builds a universal app and an unsigned package. The build uses the C launcher and includes the postinstall helper for the one-time app launch. Sign with Developer ID and notarize before any broader rollout.
 
 ## Mac test checklist
 

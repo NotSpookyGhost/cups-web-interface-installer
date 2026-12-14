@@ -1,6 +1,6 @@
-# Binaries
-bin/*
-!bin/cups-webui
+# Local build outputs
+/bin/
+/dist/
 
 # Node
 web/node_modules/

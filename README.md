@@ -37,7 +37,7 @@ Designed specifically to address UX barriers in macOS and UNIX environments:
 
 ## Upstream command-line quick start (optional)
 
-A pre-compiled universal binary for macOS (supporting both Apple Silicon and Intel) is included directly in [`bin/cups-webui`](./bin/cups-webui), so you can run the app immediately without installing Go or Node.js.
+For a macOS install that does not require Terminal, use the release package above. For command-line use, run `make build-go` from the repository root to create `bin/cups-webui` for your machine. To build a universal macOS binary instead, install the [build prerequisites](#prerequisites), run `npm ci --prefix web`, then run `make build`.
 
 ### 1. Launch the Web Interface
 Start the server and automatically open the interface in your browser:
@@ -138,20 +138,21 @@ If you would like to build or modify the project yourself:
 
 ### Prerequisites
 - [Go](https://go.dev/) (1.26+)
-- [Node.js](https://nodejs.org/) (20+) and `npm`
+- [Node.js](https://nodejs.org/) (24+) and `npm` for frontend or package builds
 
 The Go code uses only the standard library, so `go.mod` lists no dependencies and there is no `go.sum` file.
 
 ### Build Steps
 ```bash
-# Build the frontend SPA and compile the universal macOS binary (bin/cups-webui):
+# Install frontend dependencies and build the universal macOS binary (requires Xcode Command Line Tools):
+npm ci --prefix web
 make build
 
 # Or compile only the native Go binary for your current machine architecture:
 make build-go
 
 # Or build the frontend independently:
-cd web && npm install && npm run build
+cd web && npm ci && npm run build
 ```
 
 ### Running Tests
