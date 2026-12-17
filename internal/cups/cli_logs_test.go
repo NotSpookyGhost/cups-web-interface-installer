@@ -91,6 +91,16 @@ func TestParseLogEntriesInheritsTimestamp(t *testing.T) {
 	}
 }
 
+func TestParseLogEntriesLongLine(t *testing.T) {
+	// Longer than the 1 MB line limit the parser used to have: the line after it must still be read.
+	now := time.Now().Truncate(time.Second)
+	content := logLine("D", now, strings.Repeat("x", 1<<20+1)) + logLine("E", now, "after the long line")
+	entries := ParseLogEntries(content)
+	if len(entries) != 2 || entries[1].Message != "after the long line" {
+		t.Fatalf("expected the long line and the one after it, got %d entries", len(entries))
+	}
+}
+
 func TestParseLogEntriesLevels(t *testing.T) {
 	now := time.Now()
 	want := map[string]string{"X": "error", "A": "error", "C": "error", "E": "error", "W": "warn", "N": "info", "I": "info", "D": "debug", "d": "debug"}

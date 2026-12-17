@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 func (s *Server) handleSystemStatus(w http.ResponseWriter, r *http.Request) {
@@ -617,7 +618,8 @@ func (s *Server) handleGetSystemLogs(w http.ResponseWriter, r *http.Request) {
 	// q searches every entry in the period, not only the ones listed, and
 	// cause keeps one diagnosed root cause (the page's cause chips).
 	search := r.URL.Query().Get("q")
-	if len(search) > maxLogSearchLen {
+	// Characters, not bytes, as the page's search box counts them.
+	if utf8.RuneCountInString(search) > maxLogSearchLen {
 		writeError(w, http.StatusBadRequest, fmt.Sprintf("search text must be at most %d characters", maxLogSearchLen))
 		return
 	}

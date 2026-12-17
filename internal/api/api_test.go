@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -728,6 +729,15 @@ func TestSystemLogsPeriod(t *testing.T) {
 		if w.Code != http.StatusBadRequest {
 			t.Errorf("%.40s: expected 400, got %d", bad, w.Code)
 		}
+	}
+
+	// The limit counts characters, as the page's search box does: 200
+	// three-byte characters are 600 bytes but still allowed.
+	req := newTestReq(srv, "GET", "/api/v1/system/logs?q="+url.QueryEscape(strings.Repeat("印", 200)), nil)
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Errorf("200 non-ASCII characters: expected 200, got %d", w.Code)
 	}
 
 	for _, h := range []string{"0", "-1", "721", "abc", "1.5"} {

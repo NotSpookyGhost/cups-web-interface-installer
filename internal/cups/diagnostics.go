@@ -1,7 +1,6 @@
 package cups
 
 import (
-	"bufio"
 	"regexp"
 	"strings"
 	"time"
@@ -295,11 +294,11 @@ func logLevelForCode(code string) string {
 func ParseLogEntries(content string) []LogEntry {
 	var entries []LogEntry
 	var lastTS time.Time
-	scanner := bufio.NewScanner(strings.NewReader(content))
-	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
-
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
+	// strings.Lines has no line-length limit, unlike bufio.Scanner, so one
+	// very long line (a debug-level IPP dump) can't end the parse early and
+	// silently drop everything after it.
+	for raw := range strings.Lines(content) {
+		line := strings.TrimSpace(raw)
 		if line == "" {
 			continue
 		}
