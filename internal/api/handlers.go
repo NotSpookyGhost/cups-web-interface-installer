@@ -650,6 +650,8 @@ func (s *Server) handleGetSystemLogs(w http.ResponseWriter, r *http.Request) {
 		Job:     job,
 		Search:  search,
 		Cause:   cause,
+		// group=1 lists rows of repeated entries, as the logs page shows them.
+		Group: r.URL.Query().Get("group") == "1",
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())

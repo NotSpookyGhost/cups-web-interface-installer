@@ -358,7 +358,68 @@ func ParseLogEntries(content string) []LogEntry {
 		})
 	}
 	attributeJobPrinters(entries)
+	for i := range entries {
+		entries[i].repeatKey = logRepeatKey(entries[i])
+	}
 	return entries
+}
+
+var (
+	// cupsd numbers each connection; the number changes on every request.
+	clientInMsg = regexp.MustCompile(`\[Client \d+\]`)
+	// A queue in a request's address, to the next space: queue names can
+	// hold brackets, as in ".../printers/Office%20(Mobility))".
+	printerPathInMsg = regexp.MustCompile(`/printers/\S+`)
+)
+
+// logRepeatKey is what repeats of an entry share: its level, job and message,
+// without the parts that change on every repeat (the connection number and
+// the queue in a request's address). So a printer that reports "not
+// responding" every few seconds, or one request sent to every queue in turn,
+// reads as one message.
+func logRepeatKey(e LogEntry) string {
+	msg := clientInMsg.ReplaceAllString(e.Message, "[Client]")
+	msg = printerPathInMsg.ReplaceAllString(msg, "/printers/*")
+	return e.Level + "\x00" + e.JobID + "\x00" + msg
+}
+
+// maxRowPrinters is the most queue names a row lists; PrinterCount has the rest.
+const maxRowPrinters = 20
+
+// groupRepeats folds runs of entries with the same repeat key into rows.
+// entries and rows are oldest first.
+func groupRepeats(entries []LogEntry) []LogRow {
+	var rows []LogRow
+	var lastKey string
+	var seen map[string]bool // the printers of the last row
+	for _, e := range entries {
+		key := e.repeatKey
+		if key == "" { // not parsed from a file, as in mock mode
+			key = logRepeatKey(e)
+		}
+		if len(rows) == 0 || key != lastKey {
+			rows = append(rows, LogRow{FirstRawDate: e.RawDate})
+			lastKey = key
+			seen = nil
+		}
+		r := &rows[len(rows)-1]
+		r.Entry = e
+		r.Count++
+		if e.Printer != "" && !seen[e.Printer] {
+			if seen == nil {
+				seen = map[string]bool{}
+			}
+			seen[e.Printer] = true
+			r.PrinterCount++
+			r.Printers = append(r.Printers, e.Printer)
+		}
+	}
+	for i := range rows {
+		if p := rows[i].Printers; len(p) > maxRowPrinters {
+			rows[i].Printers = p[:maxRowPrinters:maxRowPrinters]
+		}
+	}
+	return rows
 }
 
 // attributeJobPrinters sets the printer of job lines that don't name one.
@@ -516,6 +577,18 @@ func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncate
 	maxLines := q.Lines
 	if maxLines <= 0 {
 		maxLines = 100
+	}
+	if q.Group {
+		rows := groupRepeats(matched)
+		res := &LogsResponse{Entries: []LogEntry{}, Matched: len(matched), MatchedRows: len(rows), Summary: summary}
+		if len(rows) > maxLines {
+			rows = rows[len(rows)-maxLines:]
+		}
+		res.Rows = rows
+		if res.Rows == nil {
+			res.Rows = []LogRow{}
+		}
+		return res
 	}
 	list := matched
 	if len(list) > maxLines {

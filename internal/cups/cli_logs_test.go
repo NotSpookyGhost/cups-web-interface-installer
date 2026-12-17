@@ -359,3 +359,80 @@ func TestCLIGetLogsAttributesJobsAcrossRotation(t *testing.T) {
 		t.Errorf("expected the current file's job line under Office, matched %d", res.Matched)
 	}
 }
+
+func TestGroupRepeats(t *testing.T) {
+	now := time.Now().Add(-time.Hour)
+	at := func(s int) time.Time { return now.Add(time.Duration(s) * time.Second) }
+	notPossible := func(client int, queue string) string {
+		return fmt.Sprintf("[Client %d] Returning IPP client-error-not-possible for CUPS-Add-Modify-Printer (ipp://localhost:631/printers/%s) from localhost.", client, queue)
+	}
+	log := logLine("E", at(0), notPossible(182, "Office")) +
+		logLine("E", at(1), notPossible(186, "Lab")) +
+		// A bracket in the queue name doesn't end the address early.
+		logLine("E", at(2), notPossible(190, "Test%20(Mobility)")) +
+		logLine("E", at(3), notPossible(194, "Office")) +
+		logLine("I", at(4), "Saving job.cache...") +
+		logLine("E", at(5), "[Job 7] The printer is not responding.") +
+		logLine("E", at(6), "[Job 7] The printer is not responding.") +
+		logLine("E", at(7), "[Job 8] The printer is not responding.") // another job: its own row
+
+	rows := groupRepeats(ParseLogEntries(log))
+	var counts []int
+	for _, r := range rows {
+		counts = append(counts, r.Count)
+	}
+	if fmt.Sprint(counts) != "[4 1 2 1]" {
+		t.Fatalf("row counts = %v, want [4 1 2 1]", counts)
+	}
+	burst := rows[0]
+	if !strings.Contains(burst.Entry.Message, "[Client 194]") || !strings.Contains(burst.FirstRawDate, at(0).Format("15:04:05")) {
+		t.Errorf("burst row: newest %q, first %q; want the 194 request and the first time", burst.Entry.Message, burst.FirstRawDate)
+	}
+	// The address regex cuts "Test%20(Mobility)" at "Test%20", as the printer
+	// field records it; each queue is listed once, in the order of the run.
+	if burst.PrinterCount != 3 || strings.Join(burst.Printers, ",") != "Office,Lab,Test" {
+		t.Errorf("burst printers = %v (%d), want Office,Lab,Test (3)", burst.Printers, burst.PrinterCount)
+	}
+}
+
+func TestGroupRepeatsCapsPrinters(t *testing.T) {
+	var b strings.Builder
+	now := time.Now().Add(-time.Hour)
+	for i := 0; i < 30; i++ {
+		b.WriteString(logLine("E", now, fmt.Sprintf("[Client %d] Returning IPP client-error-not-possible for CUPS-Add-Modify-Printer (ipp://localhost:631/printers/Q%d) from localhost.", i, i)))
+	}
+	rows := groupRepeats(ParseLogEntries(b.String()))
+	if len(rows) != 1 || rows[0].PrinterCount != 30 || len(rows[0].Printers) != maxRowPrinters || rows[0].Printers[0] != "Q0" {
+		t.Errorf("got %d rows, %d printers (%d listed, first %q); want 1, 30, %d, Q0",
+			len(rows), rows[0].PrinterCount, len(rows[0].Printers), rows[0].Printers[0], maxRowPrinters)
+	}
+}
+
+func TestBuildLogsResponseGroupedLimitsRows(t *testing.T) {
+	now := time.Now().Add(-time.Hour)
+	var b strings.Builder
+	b.WriteString(logLine("E", now, "Older error"))
+	for i := 0; i < 500; i++ {
+		b.WriteString(logLine("E", now, fmt.Sprintf("[Client %d] Returning IPP client-error-not-possible for CUPS-Add-Modify-Printer (ipp://localhost:631/printers/Q) from localhost.", i)))
+	}
+	b.WriteString(logLine("W", now, "Newest warning"))
+	entries := ParseLogEntries(b.String())
+	since := now.Add(-time.Minute)
+
+	// Two rows are the burst and the warning: the burst isn't cut at the
+	// limit, and it doesn't push the older error off the page by its size.
+	res := BuildLogsResponse(entries, LogQuery{Lines: 2, Level: "all", Hours: 24, Group: true}, since, false)
+	if res.Matched != 502 || res.MatchedRows != 3 || len(res.Rows) != 2 || len(res.Entries) != 0 {
+		t.Fatalf("matched %d, rows %d, listed %d rows and %d entries; want 502, 3, 2, 0",
+			res.Matched, res.MatchedRows, len(res.Rows), len(res.Entries))
+	}
+	if res.Rows[0].Count != 500 || res.Rows[1].Entry.Message != "Newest warning" {
+		t.Errorf("rows = %d× %q, %q; want the 500 burst then the warning", res.Rows[0].Count, res.Rows[0].Entry.Message, res.Rows[1].Entry.Message)
+	}
+
+	// Filtering comes first: on the errors tab the burst follows the older error.
+	errs := BuildLogsResponse(entries, LogQuery{Lines: 100, Level: "error", Hours: 24, Group: true}, since, false)
+	if errs.MatchedRows != 2 || errs.Rows[0].Entry.Message != "Older error" {
+		t.Errorf("errors: %d rows, first %q; want 2 rows from the older error", errs.MatchedRows, errs.Rows[0].Entry.Message)
+	}
+}

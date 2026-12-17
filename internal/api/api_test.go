@@ -732,6 +732,13 @@ func TestSystemLogsPeriod(t *testing.T) {
 		t.Errorf("job=102: total %d, errors %d; want 2 and 2", job.Summary.Total, job.Summary.Errors)
 	}
 
+	// group=1 lists rows; mock entries don't repeat, so one row each.
+	grouped := getLogs(t, srv, "lines=1000&level=all&hours=1&group=1")
+	if grouped.MatchedRows != all.Matched || len(grouped.Rows) != all.Matched || len(grouped.Entries) != 0 {
+		t.Errorf("group=1: %d rows of %d, %d entries; want %d rows and no entries",
+			len(grouped.Rows), grouped.MatchedRows, len(grouped.Entries), all.Matched)
+	}
+
 	for _, bad := range []string{"cause=Filter%20Failed", "cause=a%3Bb", "q=" + strings.Repeat("x", 201),
 		"printer=a%20b", "printer=a%2Fb", "job=12a", "job=-1", "job=12345678901"} {
 		req := newTestReq(srv, "GET", "/api/v1/system/logs?"+bad, nil)

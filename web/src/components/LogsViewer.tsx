@@ -9,8 +9,8 @@ import {
   toolbarButtonClass,
   type SegmentOption,
 } from './Toolbar';
-import type { LogEntry, LogSummary } from '../types/cups';
-import { buildLogExport, collapseRepeats, downloadText, formatLogLine, logExportFileName } from '../utils/logExport';
+import type { LogRow, LogSummary } from '../types/cups';
+import { buildLogExport, downloadText, formatLogRow, logExportFileName } from '../utils/logExport';
 import {
   LOG_LEVEL_LABEL,
   LOG_PERIOD_OPTIONS,
@@ -43,7 +43,7 @@ const DEFAULT_PERIOD_HOURS = 24;
 const MAX_SEARCH_LENGTH = 200;
 // Wait this long after the last keystroke before searching.
 const SEARCH_DELAY_MS = 250;
-// "Show more" steps; the server lists at most 1000 entries.
+// "Show more" steps, in rows; the server lists at most 1000.
 const LINE_STEPS = [100, 250, 500, 1000];
 
 function loadPeriod(): number {
@@ -79,7 +79,9 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
   initialJob = '',
   minPeriodHours,
 }) => {
-  const [logs, setLogs] = useState<LogEntry[]>([]);
+  // Rows of repeated entries, as the server grouped them, oldest first.
+  const [logRows, setLogRows] = useState<LogRow[]>([]);
+  const [matchedRows, setMatchedRows] = useState<number>(0);
   const [summary, setSummary] = useState<LogSummary | null>(null);
   const [matched, setMatched] = useState<number>(0);
   const [logLevel, setLogLevel] = useState<string>('');
@@ -119,9 +121,11 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
         cause: causeFilter,
         printer: printerFilter,
         job: jobFilter,
+        group: true,
       });
       if (seq !== requestSeq.current) return;
-      setLogs(data.entries);
+      setLogRows(data.rows ?? []);
+      setMatchedRows(data.matched_rows ?? 0);
       setMatched(data.matched);
       setSummary(data.summary);
       setLogLevel(data.log_level ?? '');
@@ -177,13 +181,13 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
     }));
   };
 
-  // The server has already applied every filter; show the newest first, with
-  // runs of the same message folded into one row.
-  const filteredLogs = useMemo(() => [...logs].reverse(), [logs]);
-  const rows = useMemo(() => collapseRepeats(filteredLogs), [filteredLogs]);
+  // The server has already filtered and grouped; show the newest first.
+  const rows = useMemo(() => [...logRows].reverse(), [logRows]);
+  // How many entries the rows shown hold.
+  const entriesShown = useMemo(() => logRows.reduce((n, r) => n + r.count, 0), [logRows]);
 
   const handleCopy = () => {
-    const text = filteredLogs.map((l) => formatLogLine(l, !printerFilter)).join('\n');
+    const text = rows.map((r) => formatLogRow(r, !printerFilter)).join('\n');
     navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -502,9 +506,11 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
             {summary &&
               (matched === 0
                 ? `No ${isFiltering ? 'matches' : 'entries'}${scopeText} in the last ${periodLabel}`
-                : logs.length < matched
-                  ? `Showing the newest ${logs.length.toLocaleString()} of ${matched.toLocaleString()} ${isFiltering ? 'matches' : 'entries'}`
-                  : `Showing ${matched === 1 ? '1' : `all ${matched.toLocaleString()}`} ${isFiltering ? (matched === 1 ? 'match' : 'matches') : matched === 1 ? 'entry' : 'entries'}`)}
+                : (rows.length < matchedRows
+                    ? `Showing the newest ${entriesShown.toLocaleString()} of ${matched.toLocaleString()} ${isFiltering ? 'matches' : 'entries'}`
+                    : `Showing ${matched === 1 ? '1' : `all ${matched.toLocaleString()}`} ${isFiltering ? (matched === 1 ? 'match' : 'matches') : matched === 1 ? 'entry' : 'entries'}`) +
+                  // Repeats fold into rows: say how many, when that's fewer.
+                  (rows.length < entriesShown ? ` in ${rows.length.toLocaleString()} rows` : ''))}
             {summary?.truncated && ' (the log is too large to read in full, so the counts may be higher)'}
           </span>
           <div className="flex items-center gap-1">
@@ -521,8 +527,8 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
           <button
             type="button"
             onClick={handleCopy}
-            disabled={filteredLogs.length === 0}
-            title="Copy the entries shown to the clipboard"
+            disabled={rows.length === 0}
+            title="Copy the rows shown to the clipboard, one line each"
             className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors disabled:opacity-50 cursor-pointer"
           >
             {copied ? (
@@ -547,7 +553,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
         </div>
 
         <div className="divide-y divide-slate-200 dark:divide-slate-700">
-          {filteredLogs.length === 0 ? (
+          {rows.length === 0 ? (
             <div className="p-12 text-center text-slate-500 dark:text-slate-400">
               {!isFiltering && (levelFilter === 'error' || levelFilter === 'warn') ? (
                 <>
@@ -570,7 +576,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
               )}
             </div>
           ) : (
-            rows.map(({ entry, count, oldest, printers }, idx) => {
+            rows.map(({ entry, count, first_raw_date: firstRawDate, printers = [], printer_count: printerCount = 0 }, idx) => {
               const hasDiag = !!entry.diagnostic;
               const isExpanded = expandedDiagnostics[idx] ?? true;
               const isErrorDiag = entry.diagnostic?.severity === 'error';
@@ -593,8 +599,8 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
 
               const stamp = splitLogTimestamp(entry.raw_date || '');
               const repeated = count > 1;
-              const oldestStamp = repeated ? splitLogTimestamp(oldest.raw_date || '') : null;
-              const repeatTitle = `Logged ${count} times in a row, from ${oldest.raw_date} to ${entry.raw_date}`;
+              const oldestStamp = repeated ? splitLogTimestamp(firstRawDate || '') : null;
+              const repeatTitle = `Logged ${count} times in a row, from ${firstRawDate} to ${entry.raw_date}`;
 
               return (
                 <div
@@ -627,7 +633,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                           {repeated && (
                             <span className="font-sans font-semibold text-slate-700 dark:text-slate-300">
                               from {oldestStamp?.date && oldestStamp.date !== stamp.date ? `${oldestStamp.date} ` : ''}
-                              {oldestStamp?.time ?? oldest.raw_date}
+                              {oldestStamp?.time ?? firstRawDate}
                             </span>
                           )}
                           <span>{stamp.date}</span>
@@ -656,13 +662,13 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                     </div>
 
                     <div className="flex items-start gap-2 flex-wrap min-w-0">
-                      {printers.length > 1 ? (
+                      {printerCount > 1 ? (
                         // One request sent to many queues: name them on hover.
                         <span
                           className="text-xs px-2 py-0.5 rounded font-medium bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-600 shrink-0"
-                          title={printers.length > 20 ? `${printers.slice(0, 20).join(', ')}, and ${printers.length - 20} more` : printers.join(', ')}
+                          title={printerCount > printers.length ? `${printers.join(', ')}, and ${printerCount - printers.length} more` : printers.join(', ')}
                         >
-                          {printers.length} printers
+                          {printerCount} printers
                         </span>
                       ) : entry.printer && (
                         <button
@@ -816,8 +822,8 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
           )}
         </div>
 
-        {/* The list is cut at the line limit; the counts above never are. */}
-        {logs.length < matched && (
+        {/* The list is cut at the row limit; the counts above never are. */}
+        {rows.length < matchedRows && (
           <div className="flex flex-wrap items-center justify-center gap-2 px-4 py-2.5 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 text-xs text-slate-500 dark:text-slate-400">
             {nextLineStep ? (
               <button
@@ -826,10 +832,10 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                 disabled={loading}
                 className="px-3 py-1 text-xs font-medium rounded-lg text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors disabled:opacity-50 cursor-pointer"
               >
-                Show newest {Math.min(nextLineStep, matched).toLocaleString()}
+                Show newest {Math.min(nextLineStep, matchedRows).toLocaleString()} rows
               </button>
             ) : (
-              <span>Only the newest 1,000 can be listed: search or pick a level to narrow the list.</span>
+              <span>Only the newest 1,000 rows can be listed: search or pick a level to narrow the list.</span>
             )}
           </div>
         )}

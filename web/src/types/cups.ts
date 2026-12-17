@@ -57,11 +57,28 @@ export interface LogSummary {
   truncated: boolean;
 }
 
+/** A run of entries that repeat the same message, shown as one row. */
+export interface LogRow {
+  /** The newest entry of the run. */
+  entry: LogEntry;
+  /** 1 for an entry that doesn't repeat. */
+  count: number;
+  /** When the oldest entry of the run was logged, as CUPS wrote it. */
+  first_raw_date: string;
+  /** The queues the run names, in its order, up to 20; printer_count counts them all. */
+  printers?: string[];
+  printer_count?: number;
+}
+
 export interface LogsResponse {
-  /** Newest entries in the period matching the level, up to the line limit. */
+  /** Newest entries in the period matching the level, up to the line limit; empty when grouped. */
   entries: LogEntry[];
   /** How many entries in the period match the level. */
   matched: number;
+  /** When grouped: the newest rows, up to the line limit, oldest first. */
+  rows?: LogRow[];
+  /** When grouped: how many rows the matching entries make. */
+  matched_rows?: number;
   summary: LogSummary;
   /** cupsd's LogLevel, which decides what reaches the log. Missing if unknown. */
   log_level?: string;

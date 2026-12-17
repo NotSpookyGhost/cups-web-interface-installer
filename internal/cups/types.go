@@ -38,6 +38,25 @@ type LogEntry struct {
 	Printer    string          `json:"printer,omitempty"`
 	JobID      string          `json:"job_id,omitempty"`
 	Diagnostic *DiagnosticInfo `json:"diagnostic,omitempty"`
+
+	// repeatKey is what repeats of this entry share; see logRepeatKey. It is
+	// worked out once, when the log file is parsed.
+	repeatKey string
+}
+
+// LogRow is one row of the logs list: a run of entries that repeat the same
+// message (see logRepeatKey), newest last in the log.
+type LogRow struct {
+	// Entry is the newest entry of the run.
+	Entry LogEntry `json:"entry"`
+	// Count is how many entries the run holds; 1 for an entry that doesn't repeat.
+	Count int `json:"count"`
+	// FirstRawDate is the time of the oldest entry, as CUPS wrote it.
+	FirstRawDate string `json:"first_raw_date"`
+	// Printers are the queues the run names, each once, in the order it
+	// reached them, at most maxRowPrinters of them; PrinterCount counts them all.
+	Printers     []string `json:"printers,omitempty"`
+	PrinterCount int      `json:"printer_count,omitempty"`
 }
 
 // LogCategory counts the log entries with one kind of diagnosed root cause.
@@ -84,6 +103,9 @@ type LogQuery struct {
 	Search string
 	// Cause, if set, keeps entries diagnosed with this root-cause code.
 	Cause string
+	// Group lists rows of repeated entries instead of entries, and Lines then
+	// counts rows, so a burst of one message can't fill the list.
+	Group bool
 }
 
 // LogsResponse is the logs page's data: the entries to list and the counts.
@@ -93,8 +115,13 @@ type LogsResponse struct {
 	Entries []LogEntry `json:"entries"`
 	// Matched is how many entries in the period match the query, so the page
 	// can say "newest 100 of 2,341".
-	Matched int        `json:"matched"`
-	Summary LogSummary `json:"summary"`
+	Matched int `json:"matched"`
+	// Rows, when the query groups, are the newest rows of matching entries,
+	// up to the line limit, oldest first; Entries is then empty.
+	Rows []LogRow `json:"rows,omitempty"`
+	// MatchedRows is how many rows the matching entries make, when grouping.
+	MatchedRows int        `json:"matched_rows,omitempty"`
+	Summary     LogSummary `json:"summary"`
 	// LogLevel is cupsd's LogLevel ("warn", "info", "debug"...), which decides
 	// what reaches the log at all. Empty when cupsd.conf can't be read.
 	LogLevel string `json:"log_level,omitempty"`

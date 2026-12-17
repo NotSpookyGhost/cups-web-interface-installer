@@ -1,4 +1,4 @@
-import type { LogEntry, LogsResponse, SystemStatus } from '../types/cups';
+import type { LogEntry, LogRow, LogsResponse, SystemStatus } from '../types/cups';
 import { formatLogLevel, formatLogPeriod } from './format';
 
 /**
@@ -11,51 +11,16 @@ export function formatLogLine(entry: LogEntry, withPrinter: boolean): string {
   return `[${entry.raw_date}] ${entry.level.toUpperCase().padEnd(5)} ${printer}${entry.message}`;
 }
 
-/** A row of the logs list: an entry, and how many times in a row it repeats. */
-export interface LogRow {
-  /** The newest of the repeats. */
-  entry: LogEntry;
-  /** 1 when the entry doesn't repeat. */
-  count: number;
-  /** The oldest of the repeats; the same as entry when count is 1. */
-  oldest: LogEntry;
-  /** The printers the repeats name, newest first, each once. */
-  printers: string[];
-}
-
 /**
- * A message with the parts that change on every repeat taken out: cupsd's
- * connection number ("[Client 182]"), which counts up with each request, and
- * the queue in a request's address (to the next space: queue names can hold
- * brackets), so one request sent to every queue in turn reads as one message.
+ * A row as one line of text: its newest entry, and for a repeated row how
+ * often and since when, and the queues it covers.
  */
-function repeatKey(e: LogEntry): string {
-  const message = e.message.replace(/\[Client \d+\]/g, '[Client]').replace(/\/printers\/\S+/g, '/printers/*');
-  return `${e.level}\u0000${e.job_id ?? ''}\u0000${message}`;
-}
-
-/**
- * Folds runs of the same message (same level and job) into one row, so a
- * printer that reports "not responding" every few seconds, or one request
- * sent to every queue, takes one line. entries are newest first, as the page
- * lists them.
- */
-export function collapseRepeats(entries: LogEntry[]): LogRow[] {
-  const rows: LogRow[] = [];
-  let lastKey = '';
-  for (const entry of entries) {
-    const k = repeatKey(entry);
-    const last = rows[rows.length - 1];
-    if (last && k === lastKey) {
-      last.count++;
-      last.oldest = entry;
-      if (entry.printer && !last.printers.includes(entry.printer)) last.printers.push(entry.printer);
-    } else {
-      rows.push({ entry, count: 1, oldest: entry, printers: entry.printer ? [entry.printer] : [] });
-      lastKey = k;
-    }
-  }
-  return rows;
+export function formatLogRow(row: LogRow, withPrinter: boolean): string {
+  const printers = row.printer_count ?? 0;
+  const line = formatLogLine(row.entry, withPrinter && printers <= 1);
+  if (row.count === 1) return line;
+  const across = printers > 1 ? `, ${printers} printers` : '';
+  return `${line} (x${row.count} since ${row.first_raw_date}${across})`;
 }
 
 /** What the download covers, as chosen on the page. */
