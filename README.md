@@ -97,9 +97,9 @@ The dialog fills in the original's address. Leave it to make a second queue for 
 
 ## Logs and Diagnostics
 
-The **Logs & Diagnostics** tab reads CUPS's error log (`/var/log/cups/error_log`) and counts the errors, warnings and diagnosed root causes in it. Choose how far back to look with the period menu next to the search box, from the last hour to the last 30 days; it starts at 24 hours and remembers your choice in the browser. The counts cover the whole period, so they are the same on every level tab. Search, and the root-cause buttons, look through every entry in the period. The list shows the newest matches first; **Show newest** at the bottom lists more, up to 1,000.
+The **Logs & Diagnostics** tab reads CUPS's error log (`/var/log/cups/error_log`) and counts the errors, warnings and diagnosed root causes in it. Choose how far back to look with the period menu at the start of the toolbar, from the last hour to the last 30 days; it starts at 24 hours and remembers your choice in the browser. The counts cover the whole period, so they are the same on every level tab. Search, and the root-cause buttons, look through every entry in the period. The list shows the newest matches first; **Show newest** at the bottom lists more, up to 1,000.
 
-The header shows the **CUPS log level**, which decides what CUPS writes at all: **Errors and warnings** (the CUPS default), **Info** (adds routine activity such as jobs being queued) or **Debug** (everything, for troubleshooting). **Change** opens **CUPS Settings** at the same setting. At Errors and warnings, the Info tab stays empty.
+The line under the toolbar shows the **CUPS log level**, which decides what CUPS writes at all: **Errors and warnings** (the CUPS default), **Info** (adds routine activity such as jobs being queued) or **Debug** (everything, for troubleshooting). **Change** opens **CUPS Settings** at the same setting. At Errors and warnings, the Info tab stays empty.
 
 CUPS keeps only the current log and the one before it (`error_log.O`), and starts a new one when the log reaches its size limit (1 MB by default). Both files are read. If they don't reach back as far as the chosen period, the page shows where the log starts. With debug logging on, the log fills quickly and may cover only a short time.
 
