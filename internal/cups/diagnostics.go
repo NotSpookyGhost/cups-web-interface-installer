@@ -264,21 +264,39 @@ func ClassifyError(text string) *DiagnosticInfo {
 }
 
 var (
-	logLineRegex   = regexp.MustCompile(`^([EWID])\s+\[([^\]]+)\]\s+(.*)$`)
+	// CUPS prefixes each error_log line with a one-letter level:
+	// X emerg, A alert, C crit, E error, W warn, N notice, I info, D debug, d debug2.
+	logLineRegex   = regexp.MustCompile(`^([XACEWNIDd])\s+\[([^\]]+)\]\s+(.*)$`)
 	printerInURL   = regexp.MustCompile(`printers/([A-Za-z0-9_.-]+)`)
 	jobInMsg       = regexp.MustCompile(`\[Job\s+(\d+)\]`)
 	cupsDateFormat = "02/Jan/2006:15:04:05 -0700"
 )
 
-// ParseErrorLog scans CUPS log content and returns structured log entries annotated with diagnostics.
-func ParseErrorLog(content string, maxLines int, levelFilter string) []LogEntry {
-	if maxLines <= 0 {
-		maxLines = 100
+// logLevelForCode maps a CUPS level letter to the levels this app shows.
+func logLevelForCode(code string) string {
+	switch code {
+	case "X", "A", "C", "E":
+		return "error"
+	case "W":
+		return "warn"
+	case "D", "d":
+		return "debug"
+	default: // "N", "I"
+		return "info"
 	}
-	levelFilter = strings.ToLower(strings.TrimSpace(levelFilter))
+}
 
-	var allEntries []LogEntry
+// ParseLogEntries parses every line of CUPS error_log content, oldest first,
+// at every level, and annotates each entry with diagnostics.
+//
+// A line with no timestamp of its own (a continuation line, or one whose date
+// can't be read) takes the timestamp of the line before it, so it falls in
+// the same time window. Lines before the first timestamp keep a zero time.
+func ParseLogEntries(content string) []LogEntry {
+	var entries []LogEntry
+	var lastTS time.Time
 	scanner := bufio.NewScanner(strings.NewReader(content))
+	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
 
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -291,7 +309,7 @@ func ParseErrorLog(content string, maxLines int, levelFilter string) []LogEntry 
 			// Unformatted line: treat as generic info/error line
 			diag := ClassifyError(line)
 			entry := LogEntry{
-				RawDate:    "",
+				Timestamp:  lastTS,
 				Level:      "info",
 				Message:    line,
 				Diagnostic: diag,
@@ -302,37 +320,18 @@ func ParseErrorLog(content string, maxLines int, levelFilter string) []LogEntry 
 					entry.Level = "warn"
 				}
 			}
-			if matchesLevel(entry.Level, levelFilter) {
-				allEntries = append(allEntries, entry)
-			}
+			entries = append(entries, entry)
 			continue
 		}
 
-		levelCode := matches[1]
 		rawDate := matches[2]
 		msg := matches[3]
 
-		var level string
-		switch levelCode {
-		case "E", "X":
-			level = "error"
-		case "W":
-			level = "warn"
-		case "I":
-			level = "info"
-		case "D":
-			level = "debug"
-		default:
-			level = "info"
-		}
-
-		if !matchesLevel(level, levelFilter) {
-			continue
-		}
-
 		ts, err := time.Parse(cupsDateFormat, rawDate)
 		if err != nil {
-			ts = time.Now()
+			ts = lastTS
+		} else {
+			lastTS = ts
 		}
 
 		// Extract printer name if mentioned
@@ -347,24 +346,158 @@ func ParseErrorLog(content string, maxLines int, levelFilter string) []LogEntry 
 			jobID = jMatch[1]
 		}
 
-		diag := ClassifyError(msg)
-
-		allEntries = append(allEntries, LogEntry{
+		entries = append(entries, LogEntry{
 			Timestamp:  ts,
 			RawDate:    rawDate,
-			Level:      level,
+			Level:      logLevelForCode(matches[1]),
 			Message:    msg,
 			Printer:    printer,
 			JobID:      jobID,
-			Diagnostic: diag,
+			Diagnostic: ClassifyError(msg),
 		})
 	}
+	return entries
+}
 
-	// Return the latest entries up to maxLines
-	if len(allEntries) > maxLines {
-		return allEntries[len(allEntries)-maxLines:]
+// ParseErrorLog parses CUPS log content and returns the newest maxLines
+// entries that match levelFilter, oldest first.
+func ParseErrorLog(content string, maxLines int, levelFilter string) []LogEntry {
+	return filterAndLimit(ParseLogEntries(content), maxLines, levelFilter)
+}
+
+func filterAndLimit(entries []LogEntry, maxLines int, levelFilter string) []LogEntry {
+	if maxLines <= 0 {
+		maxLines = 100
 	}
-	return allEntries
+	levelFilter = strings.ToLower(strings.TrimSpace(levelFilter))
+	var out []LogEntry
+	for _, e := range entries {
+		if matchesLevel(e.Level, levelFilter) {
+			out = append(out, e)
+		}
+	}
+	if len(out) > maxLines {
+		out = out[len(out)-maxLines:]
+	}
+	return out
+}
+
+// BuildLogsResponse keeps the entries at or after since (the last q.Hours
+// hours), then:
+//   - counts errors, warnings and diagnostics over all of them, whatever the
+//     level filter or line limit, so every view of the logs page agrees;
+//   - lists the newest q.Lines entries that match the level, search text and
+//     cause, so a search covers the whole period, not just what is listed.
+//
+// truncated says the log was cut short by the read limit before reaching
+// since, so the counts are a minimum.
+func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncated bool) *LogsResponse {
+	var inPeriod []LogEntry
+	for _, e := range entries {
+		if !e.Timestamp.IsZero() && !e.Timestamp.Before(since) {
+			inPeriod = append(inPeriod, e)
+		}
+	}
+
+	summary := LogSummary{
+		Hours:      q.Hours,
+		Since:      since,
+		Truncated:  truncated,
+		Categories: []LogCategory{},
+	}
+	// Report where the log starts when it doesn't reach back to since, so the
+	// page can say the counts cover less time than the setting asks for.
+	for _, e := range entries {
+		if !e.Timestamp.IsZero() {
+			if e.Timestamp.After(since) {
+				t := e.Timestamp
+				summary.LogStartsAt = &t
+			}
+			break
+		}
+	}
+
+	summary.Total = len(inPeriod)
+	index := map[string]int{}
+	for _, e := range inPeriod {
+		switch e.Level {
+		case "error":
+			summary.Errors++
+		case "warn", "warning":
+			summary.Warnings++
+		case "info":
+			summary.Info++
+		case "debug":
+			summary.Debug++
+		}
+		if e.Diagnostic == nil {
+			continue
+		}
+		i, ok := index[e.Diagnostic.Code]
+		if !ok {
+			sev := "warning"
+			if e.Diagnostic.Severity == "error" {
+				sev = "error"
+			}
+			i = len(summary.Categories)
+			index[e.Diagnostic.Code] = i
+			summary.Categories = append(summary.Categories, LogCategory{
+				Code:     e.Diagnostic.Code,
+				Title:    e.Diagnostic.Title,
+				Severity: sev,
+			})
+		}
+		summary.Categories[i].Count++
+	}
+
+	level := strings.ToLower(strings.TrimSpace(q.Level))
+	search := strings.ToLower(strings.TrimSpace(q.Search))
+	var matched []LogEntry
+	for _, e := range inPeriod {
+		if !matchesLevel(e.Level, level) {
+			continue
+		}
+		if q.Cause != "" && (e.Diagnostic == nil || e.Diagnostic.Code != q.Cause) {
+			continue
+		}
+		if search != "" && !entryContains(e, search) {
+			continue
+		}
+		matched = append(matched, e)
+	}
+
+	maxLines := q.Lines
+	if maxLines <= 0 {
+		maxLines = 100
+	}
+	list := matched
+	if len(list) > maxLines {
+		list = list[len(list)-maxLines:]
+	}
+	if list == nil {
+		list = []LogEntry{}
+	}
+	return &LogsResponse{Entries: list, Matched: len(matched), Summary: summary}
+}
+
+// entryContains reports whether lowered (already lower case) appears in the
+// entry's message, printer, job ID, or diagnosis.
+func entryContains(e LogEntry, lowered string) bool {
+	has := func(s string) bool { return strings.Contains(strings.ToLower(s), lowered) }
+	if has(e.Message) || has(e.Printer) || has(e.JobID) {
+		return true
+	}
+	if d := e.Diagnostic; d != nil {
+		if has(d.Title) || has(d.Code) || has(d.Explanation) {
+			return true
+		}
+		for _, r := range d.Remedies {
+			if has(r) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func matchesLevel(entryLevel, filter string) bool {

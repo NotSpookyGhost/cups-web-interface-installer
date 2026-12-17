@@ -12,7 +12,7 @@ import type {
   DriverInfo,
   PPDValidationResult,
   ServerSettings,
-  LogEntry,
+  LogsResponse,
   LaunchAgentStatus,
 } from '../types/cups';
 
@@ -359,9 +359,23 @@ export const api = {
     return handleResponse<void>(res);
   },
 
-  async getLogs(lines: number = 100, level: string = 'all'): Promise<LogEntry[]> {
-    const res = await apiFetch(`${API_BASE}/system/logs?lines=${lines}&level=${encodeURIComponent(level)}`);
-    return handleResponse<LogEntry[]>(res);
+  /**
+   * Lists the newest `lines` log entries from the last `hours` that match the
+   * level, search text and root-cause code. The server searches the whole
+   * period, not only the entries it returns.
+   */
+  async getLogs(
+    lines: number = 100,
+    level: string = 'all',
+    hours: number = 24,
+    search: string = '',
+    cause: string = ''
+  ): Promise<LogsResponse> {
+    const params = new URLSearchParams({ lines: String(lines), level, hours: String(hours) });
+    if (search) params.set('q', search);
+    if (cause) params.set('cause', cause);
+    const res = await apiFetch(`${API_BASE}/system/logs?${params}`);
+    return handleResponse<LogsResponse>(res);
   },
 
   async getLaunchAgentStatus(): Promise<LaunchAgentStatus> {

@@ -16,19 +16,26 @@ import {
 import type { ServerSettings, LaunchAgentStatus } from '../types/cups';
 import { api } from '../api/client';
 import { useModalDialog } from '../utils/useModalDialog';
+import { Select } from './Select';
+import { LOG_LEVEL_LABEL, LOG_LEVEL_OPTIONS, formatLogLevel } from '../utils/format';
 
 interface ServerSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess?: () => void;
+  /** A setting to move focus to once loaded, such as from the Logs page's Change link. */
+  focusSetting?: 'log_level';
 }
 
 export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
+  focusSetting,
 }) => {
   const [settings, setSettings] = useState<ServerSettings | null>(null);
+  // The log level as loaded, so it is sent only when the admin changes it.
+  const [loadedLogLevel, setLoadedLogLevel] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +69,10 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
       setLaunchAgentMsg(null);
       api
         .getServerSettings()
-        .then((s) => setSettings(s))
+        .then((s) => {
+          setSettings(s);
+          setLoadedLogLevel(s.log_level);
+        })
         .catch((err) => {
           const msg = err instanceof Error ? err.message : 'Failed to load CUPS server settings';
           setError(msg);
@@ -97,7 +107,11 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
     setSavedSuccess(false);
 
     try {
-      await api.setServerSettings(settings);
+      // Send the log level only when it changed, so applying other settings
+      // never resets a level set elsewhere.
+      const { log_level, ...rest } = settings;
+      await api.setServerSettings(log_level && log_level !== loadedLogLevel ? settings : rest);
+      setLoadedLogLevel(log_level);
       setSavedSuccess(true);
       if (onSuccess) onSuccess();
       setTimeout(() => {
@@ -110,6 +124,14 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
       setSaving(false);
     }
   };
+
+  // Opened from a link to one setting: focus it once the settings have loaded.
+  const settingsLoaded = !loading && settings !== null;
+  useEffect(() => {
+    if (isOpen && settingsLoaded && focusSetting === 'log_level') {
+      document.getElementById('setting-log-level')?.focus();
+    }
+  }, [isOpen, settingsLoaded, focusSetting]);
 
   if (!isOpen) return null;
 
@@ -240,33 +262,47 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
                   />
                 </div>
 
-                {/* Setting 3: Debug Logging */}
+                {/* Setting 3: CUPS log level (named as on the Logs page) */}
                 <div className="flex items-start space-x-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
                   <FileCode className="w-5 h-5 text-slate-500 dark:text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
                   <div className="flex-1">
                     <label
-                      htmlFor="setting-debug-logging"
+                      htmlFor="setting-log-level"
                       className="text-xs font-semibold text-slate-900 dark:text-white block cursor-pointer"
                     >
-                      Save debugging information for troubleshooting (Debug Logging)
+                      {LOG_LEVEL_LABEL}
                     </label>
                     <p
-                      id="setting-debug-logging-desc"
+                      id="setting-log-level-desc"
                       className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed"
                     >
-                      Sets LogLevel to 'debug' in cupsd.conf. Highly recommended when diagnosing stuck filters or PPD issues.
+                      What CUPS writes to its log, shown on the Logs page. Info adds routine activity; Debug adds
+                      everything and is for troubleshooting. Both fill the log faster, so CUPS replaces it sooner
+                      and older errors drop out of longer periods.
                     </p>
                   </div>
-                  <input
-                    id="setting-debug-logging"
-                    aria-describedby="setting-debug-logging-desc"
-                    type="checkbox"
-                    checked={settings.debug_logging}
-                    onChange={(e) =>
-                      setSettings({ ...settings, debug_logging: e.target.checked })
-                    }
-                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 mt-1 cursor-pointer"
-                  />
+                  <Select
+                    id="setting-log-level"
+                    aria-describedby="setting-log-level-desc"
+                    value={settings.log_level ?? ''}
+                    onChange={(e) => setSettings({ ...settings, log_level: e.target.value })}
+                    wrapperClassName="shrink-0"
+                  >
+                    {!settings.log_level && (
+                      <option value="" disabled>
+                        Unknown
+                      </option>
+                    )}
+                    {settings.log_level &&
+                      !LOG_LEVEL_OPTIONS.some((o) => o.value === settings.log_level) && (
+                        <option value={settings.log_level}>{formatLogLevel(settings.log_level)} (current)</option>
+                      )}
+                    {LOG_LEVEL_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </Select>
                 </div>
 
                 {/* PaperCut Info Callout */}

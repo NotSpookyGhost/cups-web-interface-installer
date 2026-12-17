@@ -1,48 +1,125 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { apiClient } from '../api/client';
-import type { LogEntry } from '../types/cups';
-import { splitLogTimestamp } from '../utils/format';
+import { Select } from './Select';
+import {
+  SearchField,
+  SegmentedControl,
+  TableToolbar,
+  tableCardClass,
+  toolbarButtonClass,
+  type SegmentOption,
+} from './Toolbar';
+import type { LogEntry, LogSummary } from '../types/cups';
+import {
+  LOG_LEVEL_LABEL,
+  LOG_PERIOD_OPTIONS,
+  formatLogLevel,
+  formatLogPeriod,
+  splitLogTimestamp,
+} from '../utils/format';
 import {
   AlertTriangle,
   XCircle,
-  AlertCircle,
   CheckCircle2,
   Info,
   RefreshCw,
-  Search,
   Check,
   Copy,
   Wrench,
   ChevronDown,
   ChevronUp,
+  Clock,
   Terminal,
   X,
 } from 'lucide-react';
 
-export const LogsViewer: React.FC = () => {
+// The period is remembered in this browser, so the page opens on the last one used.
+const PERIOD_STORAGE_KEY = 'cups-webui.logs.periodHours';
+const DEFAULT_PERIOD_HOURS = 24;
+// The server limits search text to this length.
+const MAX_SEARCH_LENGTH = 200;
+// Wait this long after the last keystroke before searching.
+const SEARCH_DELAY_MS = 250;
+// "Show more" steps; the server lists at most 1000 entries.
+const LINE_STEPS = [100, 250, 500, 1000];
+
+function loadPeriod(): number {
+  try {
+    const stored = Number(window.localStorage.getItem(PERIOD_STORAGE_KEY));
+    if ((LOG_PERIOD_OPTIONS as readonly number[]).includes(stored)) return stored;
+  } catch {
+    // Storage blocked: use the default.
+  }
+  return DEFAULT_PERIOD_HOURS;
+}
+
+interface LogsViewerProps {
+  /** Opens the CUPS Settings dialog, where debug logging is switched on or off. */
+  onOpenServerSettings?: () => void;
+}
+
+// Levels at which CUPS doesn't write info entries.
+const QUIET_LOG_LEVELS = ['none', 'emerg', 'alert', 'crit', 'error', 'warn'];
+
+export const LogsViewer: React.FC<LogsViewerProps> = ({ onOpenServerSettings }) => {
   const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [summary, setSummary] = useState<LogSummary | null>(null);
+  const [matched, setMatched] = useState<number>(0);
+  const [logLevel, setLogLevel] = useState<string>('');
+  const [periodHours, setPeriodHours] = useState<number>(loadPeriod);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [levelFilter, setLevelFilter] = useState<string>('all');
-  const [lineCount, setLineCount] = useState<number>(100);
+  const [lineCount, setLineCount] = useState<number>(LINE_STEPS[0]);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  // The search text sent to the server, once typing pauses.
+  const [appliedSearch, setAppliedSearch] = useState<string>('');
+  // A root-cause chip's diagnostic code, or '' for none.
+  const [causeFilter, setCauseFilter] = useState<string>('');
+  // Only the newest request may update the page, so a slow response for an
+  // older search can't replace newer results.
+  const requestSeq = useRef(0);
   const [autoRefresh, setAutoRefresh] = useState<boolean>(true);
   const [copied, setCopied] = useState<boolean>(false);
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
   const [expandedDiagnostics, setExpandedDiagnostics] = useState<Record<number, boolean>>({});
 
   const fetchLogs = useCallback(async () => {
+    const seq = ++requestSeq.current;
     try {
       setLoading(true);
       setError(null);
-      const data = await apiClient.getLogs(lineCount, levelFilter);
-      setLogs(data);
+      const data = await apiClient.getLogs(lineCount, levelFilter, periodHours, appliedSearch, causeFilter);
+      if (seq !== requestSeq.current) return;
+      setLogs(data.entries);
+      setMatched(data.matched);
+      setSummary(data.summary);
+      setLogLevel(data.log_level ?? '');
+      // A cause that no longer occurs in the period has no chip to turn it off.
+      if (causeFilter && !data.summary.categories.some((c) => c.code === causeFilter)) {
+        setCauseFilter('');
+      }
     } catch (err: any) {
+      if (seq !== requestSeq.current) return;
       setError(err?.message || 'Failed to fetch logs');
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) setLoading(false);
     }
-  }, [lineCount, levelFilter]);
+  }, [lineCount, levelFilter, periodHours, appliedSearch, causeFilter]);
+
+  // Search once typing pauses, from the first page of results.
+  useEffect(() => {
+    const next = searchQuery.trim();
+    if (next === appliedSearch) return;
+    const timer = setTimeout(() => {
+      setAppliedSearch(next);
+      setLineCount(LINE_STEPS[0]);
+    }, SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [searchQuery, appliedSearch]);
+
+  const isFiltering = appliedSearch !== '' || causeFilter !== '';
+
 
   useEffect(() => {
     fetchLogs();
@@ -63,24 +140,8 @@ export const LogsViewer: React.FC = () => {
     }));
   };
 
-  const filteredLogs = useMemo(() => {
-    let result = logs;
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      result = result.filter(
-        (entry) =>
-          entry.message.toLowerCase().includes(q) ||
-          (entry.printer && entry.printer.toLowerCase().includes(q)) ||
-          (entry.job_id && entry.job_id.toLowerCase().includes(q)) ||
-          (entry.diagnostic &&
-            (entry.diagnostic.title.toLowerCase().includes(q) ||
-              entry.diagnostic.code.toLowerCase().includes(q) ||
-              entry.diagnostic.explanation.toLowerCase().includes(q) ||
-              entry.diagnostic.remedies.some((r) => r.toLowerCase().includes(q))))
-      );
-    }
-    return [...result].reverse();
-  }, [logs, searchQuery]);
+  // The server has already applied every filter; show the newest first.
+  const filteredLogs = useMemo(() => [...logs].reverse(), [logs]);
 
   const handleCopy = () => {
     const text = filteredLogs
@@ -100,43 +161,34 @@ export const LogsViewer: React.FC = () => {
     setTimeout(() => setCopiedCmd(null), 2000);
   };
 
-  // Compute log health statistics from currently loaded logs
+  const changePeriod = (hours: number) => {
+    setPeriodHours(hours);
+    setLineCount(LINE_STEPS[0]);
+    try {
+      window.localStorage.setItem(PERIOD_STORAGE_KEY, String(hours));
+    } catch {
+      // Storage blocked: the choice lasts until the page is reloaded.
+    }
+  };
+
+  // The server counts over the whole period, so these numbers are the same on
+  // every level tab and line limit.
   const stats = useMemo(() => {
-    let errors = 0;
-    let warnings = 0;
-    let diagnostics = 0;
-    const categoryCounts: Record<string, { title: string; count: number; severity: 'error' | 'warning' }> = {};
-
-    logs.forEach((l) => {
-      if (l.level === 'error') errors++;
-      if (l.level === 'warn' || l.level === 'warning') warnings++;
-      if (l.diagnostic) {
-        diagnostics++;
-        const key = l.diagnostic.code;
-        if (!categoryCounts[key]) {
-          categoryCounts[key] = {
-            title: l.diagnostic.title,
-            count: 0,
-            severity: l.diagnostic.severity === 'error' ? 'error' : 'warning',
-          };
-        }
-        categoryCounts[key].count++;
-      }
-    });
-
+    const errors = summary?.errors ?? 0;
+    const warnings = summary?.warnings ?? 0;
     return {
+      total: summary?.total ?? 0,
       errors,
       warnings,
-      diagnostics,
-      problems: errors + warnings,
-      categories: Object.entries(categoryCounts).map(([code, item]) => ({
-        code,
-        title: item.title,
-        count: item.count,
-        severity: item.severity,
-      })),
+      info: summary?.info ?? 0,
+      categories: summary?.categories ?? [],
     };
-  }, [logs]);
+  }, [summary]);
+
+  // The period the counts and list cover, as the server applied it.
+  const periodLabel = formatLogPeriod(summary?.hours ?? periodHours);
+  const logStartsAt = summary?.log_starts_at ? new Date(summary.log_starts_at) : null;
+  const nextLineStep = LINE_STEPS.find((n) => n > lineCount);
 
   // Helper to extract terminal commands from remedy lines
   const parseRemedyLine = (remedy: string) => {
@@ -154,103 +206,158 @@ export const LogsViewer: React.FC = () => {
     return { prefix: remedy, command: null };
   };
 
+  const levelTabs: SegmentOption<string>[] = [
+    { key: 'all', label: 'All', count: stats.total, tone: 'neutral' },
+    { key: 'error', label: 'Errors', count: stats.errors, tone: 'error' },
+    { key: 'warn', label: 'Warnings', count: stats.warnings, tone: 'warning' },
+    { key: 'info', label: 'Info', count: stats.info, tone: 'info' },
+  ];
+
   return (
-    <div className="space-y-6">
-      {/* Top Banner & Control Bar */}
-      <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xs border border-slate-200 dark:border-slate-700 p-5">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-700">
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-                CUPS Server Logs &amp; Diagnostics
-              </h2>
-              {stats.errors > 0 && (
-                <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-red-100 text-red-700 dark:bg-red-950/80 dark:text-red-300 border border-red-200 dark:border-red-800 flex items-center gap-1">
-                  <XCircle className="h-3 w-3" />
-                  {stats.errors} Error{stats.errors === 1 ? '' : 's'}
-                </span>
-              )}
-              {stats.warnings > 0 && (
-                <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-200 dark:border-amber-800 flex items-center gap-1">
-                  <AlertTriangle className="h-3 w-3" />
-                  {stats.warnings} Warning{stats.warnings === 1 ? '' : 's'}
-                </span>
-              )}
-              {stats.problems === 0 && !loading && (
-                <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center gap-1">
-                  <CheckCircle2 className="h-3 w-3" />
-                  All Systems Healthy
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Live streaming from <code className="text-xs bg-slate-100 dark:bg-slate-700 px-1.5 py-0.5 rounded text-slate-700 dark:text-slate-300">/var/log/cups/error_log</code> with automated root-cause analysis and actionable remedies.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => fetchLogs()}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors disabled:opacity-50 cursor-pointer"
-              title="Refresh logs"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin text-blue-600' : ''}`} />
-              <span>Refresh</span>
-            </button>
-
-            <button
-              onClick={handleCopy}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors cursor-pointer"
-              title="Copy visible logs to clipboard"
-            >
-              {copied ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span className="text-emerald-600 dark:text-emerald-400">Copied!</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5" />
-                  <span>Copy</span>
-                </>
-              )}
-            </button>
-
-            <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 select-none cursor-pointer">
-              <input
-                type="checkbox"
-                checked={autoRefresh}
-                onChange={(e) => setAutoRefresh(e.target.checked)}
-                className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-              />
-              <span>Live (5s)</span>
-            </label>
-          </div>
+    <div className="space-y-4">
+      {error && (
+        <div
+          role="alert"
+          className="p-4 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 rounded-xl text-red-700 dark:text-red-300 flex items-center gap-3"
+        >
+          <XCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span className="text-xs">{error}</span>
         </div>
+      )}
 
-        {/* Quick Diagnostic Issue Category Filter Chips */}
-        {stats.categories.length > 0 && (
-          <div className="pt-3 pb-1 border-b border-slate-100 dark:border-slate-700">
-            <div className="flex items-center gap-2 mb-2">
-              <Wrench className="h-3.5 w-3.5 text-slate-400" />
-              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                Identified Root-Cause Diagnostics:
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-2">
+      <div className={tableCardClass}>
+        <TableToolbar
+          filters={
+            <>
+              {/* Period first: it sets the scope for the counts and the list. */}
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                <label htmlFor="logs-period" className="sr-only">
+                  Period
+                </label>
+                <Select
+                  id="logs-period"
+                  value={periodHours}
+                  onChange={(e) => changePeriod(Number(e.target.value))}
+                  aria-describedby={logStartsAt ? 'logs-period-note' : undefined}
+                >
+                  {LOG_PERIOD_OPTIONS.map((h) => (
+                    <option key={h} value={h}>
+                      Last {formatLogPeriod(h)}
+                    </option>
+                  ))}
+                </Select>
+                {/* Beside the menu that causes it, on the same row, so it never changes the height. */}
+                {logStartsAt && (
+                  <span
+                    id="logs-period-note"
+                    className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap"
+                    title="CUPS keeps only its current and previous log file, so older entries are gone."
+                  >
+                    Log starts {logStartsAt.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}{' '}
+                    {logStartsAt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                )}
+              </div>
+              <SegmentedControl
+                label="Log level"
+                options={levelTabs}
+                value={levelFilter}
+                countsLoading={!summary}
+                onChange={(key) => {
+                  setLevelFilter(key);
+                  setLineCount(LINE_STEPS[0]);
+                }}
+              />
+            </>
+          }
+          search={
+            <SearchField
+              id="logs-search-input"
+              label="Search logs"
+              value={searchQuery}
+              onChange={setSearchQuery}
+              maxLength={MAX_SEARCH_LENGTH}
+              placeholder="Search messages, printers, causes…"
+            />
+          }
+          actions={
+            <>
+              {!autoRefresh && (
+                <button type="button" onClick={() => fetchLogs()} disabled={loading} className={toolbarButtonClass}>
+                  <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+                  <span>Refresh</span>
+                </button>
+              )}
+              <button
+                type="button"
+                aria-pressed={autoRefresh}
+                onClick={() => setAutoRefresh((on) => !on)}
+                title={autoRefresh ? 'Updating every 5 seconds. Click to pause.' : 'Paused. Click to update every 5 seconds.'}
+                className={toolbarButtonClass}
+              >
+                <span className="relative flex h-2 w-2" aria-hidden="true">
+                  {autoRefresh && (
+                    <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 animate-ping" />
+                  )}
+                  <span className={`relative inline-flex h-2 w-2 rounded-full ${autoRefresh ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                </span>
+                <span>{autoRefresh ? 'Live' : 'Paused'}</span>
+              </button>
+            </>
+          }
+        >
+          {/* What this log is and what CUPS writes to it */}
+            <p className="text-xs leading-5 text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2">
+              <code className="text-xs leading-5 bg-slate-100 dark:bg-slate-700 px-1.5 rounded text-slate-700 dark:text-slate-300">
+                /var/log/cups/error_log
+              </code>
+              {logLevel && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    {LOG_LEVEL_LABEL}:{' '}
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">{formatLogLevel(logLevel)}</span>
+                    {QUIET_LOG_LEVELS.includes(logLevel) && ' (Info entries are not recorded)'}
+                  </span>
+                  {onOpenServerSettings && (
+                    <button
+                      type="button"
+                      onClick={onOpenServerSettings}
+                      aria-label={`Change the ${LOG_LEVEL_LABEL} in CUPS Settings`}
+                      // index.css gives buttons the display font outside any layer, which
+                      // beats utility classes; this link should read as part of the sentence.
+                      style={{ fontFamily: 'inherit' }}
+                      className="text-xs leading-5 font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                    >
+                      Change
+                    </button>
+                  )}
+                </>
+              )}
+            </p>
+
+          {/* Diagnosed root causes in the period; each one filters the list. */}
+          {stats.categories.length > 0 && (
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <Wrench className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Top causes in the last {periodLabel}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2">
               {stats.categories.map((cat) => {
-                const isActive = searchQuery.toLowerCase() === cat.title.toLowerCase();
+                const isActive = causeFilter === cat.code;
                 const isError = cat.severity === 'error';
                 return (
                   <button
                     key={cat.code}
+                    type="button"
+                    aria-pressed={isActive}
                     onClick={() => {
-                      if (isActive) {
-                        setSearchQuery('');
-                      } else {
-                        setSearchQuery(cat.title);
-                      }
+                      setCauseFilter(isActive ? '' : cat.code);
+                      setLineCount(LINE_STEPS[0]);
                     }}
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg transition-all cursor-pointer ${
                       isActive
@@ -283,175 +390,55 @@ export const LogsViewer: React.FC = () => {
                 );
               })}
 
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="inline-flex items-center gap-1 px-2 py-1 text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition-colors cursor-pointer"
-                >
-                  <X className="h-3 w-3" aria-hidden="true" />
-                  <span>Clear Filter</span>
-                </button>
-              )}
+                {causeFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCauseFilter('');
+                      setLineCount(LINE_STEPS[0]);
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-1 text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                    <span>Clear Filter</span>
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </TableToolbar>
 
-        {/* Filters and Search */}
-        <div className="pt-4 flex flex-col md:flex-row gap-3 items-center justify-between">
-          {/* Level Filter Tabs */}
-          <div
-            role="tablist"
-            aria-label="Log severity filter"
-            className="flex items-center gap-1 bg-slate-100 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 p-1 rounded-lg w-full md:w-auto flex-wrap"
+        {/* What the list holds, and the actions on it */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300">
+          <span aria-live="polite">
+            {summary &&
+              (matched === 0
+                ? `No ${isFiltering ? 'matches' : 'entries'} in the last ${periodLabel}`
+                : logs.length < matched
+                  ? `Showing the newest ${logs.length.toLocaleString()} of ${matched.toLocaleString()} ${isFiltering ? 'matches' : 'entries'}`
+                  : `Showing ${matched === 1 ? '1' : `all ${matched.toLocaleString()}`} ${isFiltering ? (matched === 1 ? 'match' : 'matches') : matched === 1 ? 'entry' : 'entries'}`)}
+            {summary?.truncated && ' (the log is too large to read in full, so the counts may be higher)'}
+          </span>
+          <button
+            type="button"
+            onClick={handleCopy}
+            disabled={filteredLogs.length === 0}
+            title="Copy the entries shown to the clipboard"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors disabled:opacity-50 cursor-pointer"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={levelFilter === 'all'}
-              onClick={() => setLevelFilter('all')}
-              className={`px-3 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
-                levelFilter === 'all'
-                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-bold shadow-xs border border-slate-200 dark:border-slate-600'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              All Levels
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={levelFilter === 'problems'}
-              onClick={() => setLevelFilter('problems')}
-              className={`px-3 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center gap-1.5 ${
-                levelFilter === 'problems'
-                  ? 'bg-white dark:bg-slate-800 text-amber-600 dark:text-amber-400 font-bold shadow-xs border border-slate-200 dark:border-slate-600'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <AlertCircle className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
-              <span>Issues Only</span>
-              {stats.problems > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full text-xs bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 font-bold">
-                  {stats.problems}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={levelFilter === 'error'}
-              onClick={() => setLevelFilter('error')}
-              className={`px-3 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center gap-1.5 ${
-                levelFilter === 'error'
-                  ? 'bg-white dark:bg-slate-800 text-red-600 dark:text-red-400 font-bold shadow-xs border border-slate-200 dark:border-slate-600'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <XCircle className="h-3.5 w-3.5 text-red-500" aria-hidden="true" />
-              <span>Errors</span>
-              {stats.errors > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full text-xs bg-red-100 dark:bg-red-950 text-red-800 dark:text-red-300 font-bold">
-                  {stats.errors}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={levelFilter === 'warn'}
-              onClick={() => setLevelFilter('warn')}
-              className={`px-3 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center gap-1.5 ${
-                levelFilter === 'warn'
-                  ? 'bg-white dark:bg-slate-800 text-amber-600 dark:text-amber-400 font-bold shadow-xs border border-slate-200 dark:border-slate-600'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <AlertTriangle className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
-              <span>Warnings</span>
-              {stats.warnings > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full text-xs bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 font-bold">
-                  {stats.warnings}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={levelFilter === 'info'}
-              onClick={() => setLevelFilter('info')}
-              className={`px-3 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
-                levelFilter === 'info'
-                  ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 font-bold shadow-xs border border-slate-200 dark:border-slate-600'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              Info
-            </button>
-          </div>
-
-          {/* Search Box */}
-          <div className="relative w-full md:w-80">
-            <label htmlFor="logs-search-input" className="sr-only">
-              Search logs
-            </label>
-            <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
-            <input
-              id="logs-search-input"
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by printer, error, code, remedy..."
-              aria-label="Search logs"
-              className="w-full pl-9 pr-8 py-1.5 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search query"
-                className="absolute right-2.5 top-2.5 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
+            {copied ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Copy shown</span>
+              </>
             )}
-          </div>
-
-          {/* Line Limit */}
-          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 self-end md:self-auto">
-            <label htmlFor="logs-line-count">Show:</label>
-            <select
-              id="logs-line-count"
-              value={lineCount}
-              onChange={(e) => setLineCount(Number(e.target.value))}
-              className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded px-2 py-1 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
-            >
-              <option value={50}>50 lines</option>
-              <option value={100}>100 lines</option>
-              <option value={250}>250 lines</option>
-              <option value={500}>500 lines</option>
-            </select>
-          </div>
+          </button>
         </div>
-      </div>
-
-      {/* Error Banner */}
-      {error && (
-        <div
-          role="alert"
-          className="p-4 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 rounded-xl text-red-700 dark:text-red-300 flex items-center gap-3"
-        >
-          <XCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
-          <span className="text-xs">{error}</span>
-        </div>
-      )}
-
-      {/* Unified Log Table */}
-      <div className="bg-white dark:bg-slate-800 rounded-md border border-slate-200 dark:border-slate-700 overflow-hidden">
         <div className="hidden md:grid md:grid-cols-[124px_84px_1fr_auto] gap-3 py-2.5 px-4 bg-slate-50 dark:bg-slate-900/60 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-slate-700">
           <span>Timestamp</span>
           <span>Level</span>
@@ -462,21 +449,23 @@ export const LogsViewer: React.FC = () => {
         <div className="divide-y divide-slate-200 dark:divide-slate-700">
           {filteredLogs.length === 0 ? (
             <div className="p-12 text-center text-slate-500 dark:text-slate-400">
-              {levelFilter === 'problems' || levelFilter === 'error' || levelFilter === 'warn' ? (
+              {!isFiltering && (levelFilter === 'error' || levelFilter === 'warn') ? (
                 <>
                   <CheckCircle2 className="h-10 w-10 mx-auto text-emerald-500 mb-2" aria-hidden="true" />
                   <p className="font-semibold text-sm text-slate-800 dark:text-slate-200">
-                    No {levelFilter === 'problems' ? 'Errors or Warnings' : levelFilter === 'error' ? 'Errors' : 'Warnings'} Detected
+                    No {levelFilter === 'error' ? 'Errors' : 'Warnings'}
                   </p>
                   <p className="text-xs mt-1 text-slate-500 dark:text-slate-400">
-                    CUPS print queues and daemon background services are operating cleanly.
+                    Nothing in the last {periodLabel}.
                   </p>
                 </>
               ) : (
                 <>
                   <Info className="h-8 w-8 mx-auto text-slate-400 mb-2" aria-hidden="true" />
-                  <p className="font-medium text-sm text-slate-900 dark:text-white">No log entries matched your filter</p>
-                  <p className="text-xs mt-1">Try changing your log level or clearing the search query.</p>
+                  <p className="font-medium text-sm text-slate-900 dark:text-white">
+                    No log entries in the last {periodLabel} match your filter
+                  </p>
+                  <p className="text-xs mt-1">Try a longer period, another level, or clearing the search.</p>
                 </>
               )}
             </div>
@@ -694,6 +683,24 @@ export const LogsViewer: React.FC = () => {
             })
           )}
         </div>
+
+        {/* The list is cut at the line limit; the counts above never are. */}
+        {logs.length < matched && (
+          <div className="flex flex-wrap items-center justify-center gap-2 px-4 py-2.5 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 text-xs text-slate-500 dark:text-slate-400">
+            {nextLineStep ? (
+              <button
+                type="button"
+                onClick={() => setLineCount(nextLineStep)}
+                disabled={loading}
+                className="px-3 py-1 text-xs font-medium rounded-lg text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                Show newest {Math.min(nextLineStep, matched).toLocaleString()}
+              </button>
+            ) : (
+              <span>Only the newest 1,000 can be listed: search or pick a level to narrow the list.</span>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

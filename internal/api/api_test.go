@@ -556,7 +556,7 @@ func TestServerSettings(t *testing.T) {
 	}
 
 	// PUT
-	setBody := `{"share_printers":true,"remote_printers":false,"debug_logging":true}`
+	setBody := `{"share_printers":true,"remote_printers":false,"log_level":"info"}`
 	reqPut := newTestReq(srv, "PUT", "/api/v1/server/settings", strings.NewReader(setBody))
 	reqPut.Header.Set("Content-Type", "application/json")
 	wPut := httptest.NewRecorder()
@@ -570,42 +570,66 @@ func TestServerSettings(t *testing.T) {
 	srv.Handler().ServeHTTP(wGet2, reqGet)
 	var updated cups.ServerSettings
 	_ = json.Unmarshal(wGet2.Body.Bytes(), &updated)
-	if !updated.SharePrinters || !updated.DebugLogging {
+	if !updated.SharePrinters || updated.LogLevel != "info" {
 		t.Errorf("expected settings to update, got: %+v", updated)
 	}
+
+	// The logs page reports the same level.
+	if lvl := getLogs(t, srv, "lines=1").LogLevel; lvl != "info" {
+		t.Errorf("expected the logs page to report log level info, got %q", lvl)
+	}
+
+	// Leaving log_level out keeps it: applying other settings must not reset it.
+	put := func(body string) int {
+		req := newTestReq(srv, "PUT", "/api/v1/server/settings", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, req)
+		return w.Code
+	}
+	if code := put(`{"share_printers":false,"remote_printers":false}`); code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", code)
+	}
+	wGet3 := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(wGet3, reqGet)
+	_ = json.Unmarshal(wGet3.Body.Bytes(), &updated)
+	if updated.LogLevel != "info" || updated.SharePrinters {
+		t.Errorf("expected sharing off and log level still info, got %+v", updated)
+	}
+
+	for _, bad := range []string{"debug2", "verbose", "INFO", "info; rm"} {
+		if code := put(`{"log_level":"` + bad + `"}`); code != http.StatusBadRequest {
+			t.Errorf("log_level %q: expected 400, got %d", bad, code)
+		}
+	}
+}
+
+func getLogs(t *testing.T, srv *Server, query string) cups.LogsResponse {
+	t.Helper()
+	req := newTestReq(srv, "GET", "/api/v1/system/logs?"+query, nil)
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET logs?%s: expected 200, got %d: %s", query, w.Code, w.Body.String())
+	}
+	var res cups.LogsResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
+		t.Fatalf("failed to decode logs JSON: %v", err)
+	}
+	return res
 }
 
 func TestGetSystemLogs(t *testing.T) {
 	srv, _ := setupTestServer()
 
 	// 1. Get all logs
-	reqAll := newTestReq(srv, "GET", "/api/v1/system/logs?lines=50&level=all", nil)
-	wAll := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(wAll, reqAll)
-	if wAll.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", wAll.Code)
-	}
-
-	var logs []cups.LogEntry
-	if err := json.Unmarshal(wAll.Body.Bytes(), &logs); err != nil {
-		t.Fatalf("failed to decode logs JSON: %v", err)
-	}
-	if len(logs) == 0 {
+	all := getLogs(t, srv, "lines=50&level=all")
+	if len(all.Entries) == 0 {
 		t.Fatalf("expected log entries in mock mode, got 0")
 	}
 
 	// 2. Filter by error level
-	reqErr := newTestReq(srv, "GET", "/api/v1/system/logs?lines=50&level=error", nil)
-	wErr := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(wErr, reqErr)
-	if wErr.Code != http.StatusOK {
-		t.Fatalf("expected 200 for error logs, got %d", wErr.Code)
-	}
-
-	var errorLogs []cups.LogEntry
-	if err := json.Unmarshal(wErr.Body.Bytes(), &errorLogs); err != nil {
-		t.Fatalf("failed to decode error logs JSON: %v", err)
-	}
+	errorLogs := getLogs(t, srv, "lines=50&level=error").Entries
 	for _, l := range errorLogs {
 		if l.Level != "error" {
 			t.Errorf("expected level 'error', got %q", l.Level)
@@ -625,17 +649,7 @@ func TestGetSystemLogs(t *testing.T) {
 	}
 
 	// 3. Filter by warn level
-	reqWarn := newTestReq(srv, "GET", "/api/v1/system/logs?lines=50&level=warn", nil)
-	wWarn := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(wWarn, reqWarn)
-	if wWarn.Code != http.StatusOK {
-		t.Fatalf("expected 200 for warn logs, got %d", wWarn.Code)
-	}
-
-	var warnLogs []cups.LogEntry
-	if err := json.Unmarshal(wWarn.Body.Bytes(), &warnLogs); err != nil {
-		t.Fatalf("failed to decode warn logs JSON: %v", err)
-	}
+	warnLogs := getLogs(t, srv, "lines=50&level=warn").Entries
 	if len(warnLogs) == 0 {
 		t.Errorf("expected at least 1 warning log in mock data")
 	}
@@ -646,19 +660,83 @@ func TestGetSystemLogs(t *testing.T) {
 	}
 
 	// 4. Filter by problems level (both errors and warnings)
-	reqProb := newTestReq(srv, "GET", "/api/v1/system/logs?lines=50&level=problems", nil)
-	wProb := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(wProb, reqProb)
-	if wProb.Code != http.StatusOK {
-		t.Fatalf("expected 200 for problems logs, got %d", wProb.Code)
-	}
-
-	var probLogs []cups.LogEntry
-	if err := json.Unmarshal(wProb.Body.Bytes(), &probLogs); err != nil {
-		t.Fatalf("failed to decode problems logs JSON: %v", err)
-	}
+	probLogs := getLogs(t, srv, "lines=50&level=problems").Entries
 	if len(probLogs) != len(errorLogs)+len(warnLogs) {
 		t.Errorf("expected %d problems logs (errors + warnings), got %d", len(errorLogs)+len(warnLogs), len(probLogs))
+	}
+}
+
+// The counts must not depend on the level tab or the line limit: that was the
+// bug where "Issues Only" showed 100 errors and "All Levels" showed 1.
+func TestSystemLogsSummaryIgnoresFilterAndLimit(t *testing.T) {
+	srv, _ := setupTestServer()
+	want := getLogs(t, srv, "lines=1000&level=all").Summary
+	if want.Errors == 0 || want.Warnings == 0 || len(want.Categories) == 0 {
+		t.Fatalf("mock data should have errors, warnings and diagnostics, got %+v", want)
+	}
+	for _, q := range []string{
+		"lines=1&level=all",
+		"lines=1&level=problems",
+		"lines=1&level=error",
+		"lines=50&level=warn",
+		"lines=50&level=info",
+		"lines=50&level=debug",
+	} {
+		got := getLogs(t, srv, q).Summary
+		if got.Errors != want.Errors || got.Warnings != want.Warnings || got.Info != want.Info ||
+			got.Total != want.Total || len(got.Categories) != len(want.Categories) {
+			t.Errorf("%s: summary %d errors/%d warnings/%d causes, want %d/%d/%d",
+				q, got.Errors, got.Warnings, len(got.Categories), want.Errors, want.Warnings, len(want.Categories))
+		}
+	}
+	if want.Hours != 24 {
+		t.Errorf("expected the default period of 24 hours, got %d", want.Hours)
+	}
+}
+
+func TestSystemLogsPeriod(t *testing.T) {
+	srv, _ := setupTestServer()
+
+	// Mock entries are 5 to 45 minutes old: one hour holds them all.
+	all := getLogs(t, srv, "lines=1000&level=all&hours=1")
+	if all.Summary.Hours != 1 || all.Matched != len(all.Entries) || all.Matched == 0 {
+		t.Fatalf("1 h: expected every mock entry listed, got %d of %d, hours %d", len(all.Entries), all.Matched, all.Summary.Hours)
+	}
+
+	// The line limit cuts the list, not the matched count or the summary.
+	two := getLogs(t, srv, "lines=2&level=all&hours=1")
+	if len(two.Entries) != 2 || two.Matched != all.Matched || two.Summary.Errors != all.Summary.Errors {
+		t.Errorf("lines=2: listed %d, matched %d (want %d), errors %d (want %d)",
+			len(two.Entries), two.Matched, all.Matched, two.Summary.Errors, all.Summary.Errors)
+	}
+
+	// Search and cause narrow the list and matched count, not the summary.
+	srch := getLogs(t, srv, "lines=50&level=all&hours=1&q=OFFLINE")
+	if srch.Matched == 0 || srch.Matched >= all.Matched || srch.Summary.Errors != all.Summary.Errors {
+		t.Errorf("q=OFFLINE: matched %d of %d, errors %d (want %d)", srch.Matched, all.Matched, srch.Summary.Errors, all.Summary.Errors)
+	}
+	cause := all.Summary.Categories[0]
+	byCause := getLogs(t, srv, "lines=50&level=all&hours=1&cause="+cause.Code)
+	if byCause.Matched != cause.Count {
+		t.Errorf("cause=%s: matched %d, want the chip's count %d", cause.Code, byCause.Matched, cause.Count)
+	}
+
+	for _, bad := range []string{"cause=Filter%20Failed", "cause=a%3Bb", "q=" + strings.Repeat("x", 201)} {
+		req := newTestReq(srv, "GET", "/api/v1/system/logs?"+bad, nil)
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("%.40s: expected 400, got %d", bad, w.Code)
+		}
+	}
+
+	for _, h := range []string{"0", "-1", "721", "abc", "1.5"} {
+		req := newTestReq(srv, "GET", "/api/v1/system/logs?hours="+h, nil)
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("hours=%s: expected 400, got %d", h, w.Code)
+		}
 	}
 }
 

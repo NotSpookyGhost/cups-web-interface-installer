@@ -39,6 +39,8 @@ export function App() {
   // Phase 4 modals: Add Printer & Server Settings
   const [isAddPrinterOpen, setIsAddPrinterOpen] = useState(false);
   const [isServerSettingsOpen, setIsServerSettingsOpen] = useState(false);
+  // Which setting to focus when the dialog opens from a link, such as the Logs page's.
+  const [serverSettingsFocus, setServerSettingsFocus] = useState<'log_level' | undefined>(undefined);
 
   // Delete printer modal state
   const [deleteModalPrinter, setDeleteModalPrinter] = useState<Printer | null>(null);
@@ -483,7 +485,10 @@ export function App() {
                 }}
                 onDuplicate={(p) => setDuplicateModalPrinter(p)}
                 onAddPrinter={() => setIsAddPrinterOpen(true)}
-                onOpenServerSettings={() => setIsServerSettingsOpen(true)}
+                onOpenServerSettings={() => {
+                  setServerSettingsFocus(undefined);
+                  setIsServerSettingsOpen(true);
+                }}
                 onPrintTestPage={handlePrintTestPage}
               />
             )}
@@ -507,7 +512,12 @@ export function App() {
         {/* Tab 3: System Logs & Intelligent Diagnostics Engine */}
         {activeTab === 'logs' && (
           <div id="tabpanel-logs" role="tabpanel" aria-labelledby="tab-logs">
-            <LogsViewer />
+            <LogsViewer
+              onOpenServerSettings={() => {
+                setServerSettingsFocus('log_level');
+                setIsServerSettingsOpen(true);
+              }}
+            />
           </div>
         )}
 
@@ -539,6 +549,7 @@ export function App() {
         {/* Phase 4: CUPS Server Settings Modal (cupsctl) */}
         <ServerSettingsModal
           isOpen={isServerSettingsOpen}
+          focusSetting={serverSettingsFocus}
           onClose={() => setIsServerSettingsOpen(false)}
           onSuccess={() => {
             showToast('CUPS server daemon settings applied successfully');
