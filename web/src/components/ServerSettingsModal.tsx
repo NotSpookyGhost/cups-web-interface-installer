@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import type { ServerSettings, LaunchAgentStatus } from '../types/cups';
 import { api } from '../api/client';
-import { useModalDialog } from '../utils/useModalDialog';
+import { DialogShell } from './DialogShell';
 import { Select } from './Select';
 import { LOG_LEVEL_LABEL, LOG_LEVEL_OPTIONS, formatLogLevel } from '../utils/format';
 
@@ -48,7 +48,6 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
   const savedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(savedTimer.current), []);
   const titleId = useId();
-  const dialogRef = useModalDialog(isOpen, onClose);
 
   // Starting this web interface at login (a macOS LaunchAgent). The status as
   // loaded, and the checkbox as the admin left it; Apply saves the difference.
@@ -155,18 +154,16 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
     }
   }, [isOpen, settingsLoaded, focusSetting]);
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        className="relative w-full max-w-lg max-h-[calc(100dvh-2rem)] flex flex-col bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-in zoom-in-95 duration-200 focus:outline-none"
-      >
+    <DialogShell
+      open={isOpen}
+      onClose={onClose}
+      variant="modal"
+      labelledBy={titleId}
+      layerClassName="overflow-hidden flex items-center justify-center p-4"
+      backdropClassName="bg-slate-900/60 backdrop-blur-xs"
+      panelClassName="relative w-full max-w-lg max-h-[calc(100dvh-2rem)] flex flex-col bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden"
+    >
         
         {/* Header */}
         <div className="shrink-0 px-6 py-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
@@ -405,7 +402,6 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </DialogShell>
   );
 };

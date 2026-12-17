@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import type { Printer, DriverInfo, PPDValidationResult, AddPrinterParams } from '../types/cups';
 import { api } from '../api/client';
-import { useModalDialog } from '../utils/useModalDialog';
+import { DialogShell } from './DialogShell';
 import { queueNameProblem, sanitizeQueueName } from '../utils/queueName';
 
 interface AddPrinterModalProps {
@@ -67,7 +67,6 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
 
   const fileInputId = useId();
   const titleId = useId();
-  const dialogRef = useModalDialog(isOpen, onClose);
 
   // Reset state when modal opens
   useEffect(() => {
@@ -238,18 +237,16 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
     onConfigureCreated(dummyPrinter);
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-200">
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        className="fixed inset-y-0 right-0 max-w-2xl w-full bg-white dark:bg-slate-900 shadow-2xl flex flex-col animate-in slide-in-from-right duration-250 border-l border-slate-200 dark:border-slate-800 focus:outline-none"
-      >
+    <DialogShell
+      open={isOpen}
+      onClose={onClose}
+      variant="drawer"
+      labelledBy={titleId}
+      layerClassName="overflow-hidden"
+      backdropClassName="bg-slate-900/60 backdrop-blur-xs"
+      panelClassName="fixed inset-y-0 right-0 max-w-2xl w-full bg-white dark:bg-slate-900 shadow-2xl flex flex-col border-l border-slate-200 dark:border-slate-800"
+    >
         
         {/* Sticky Header */}
         <div className="px-6 py-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md">
@@ -925,7 +922,6 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
           )}
 
         </div>
-      </div>
-    </div>
+    </DialogShell>
   );
 };

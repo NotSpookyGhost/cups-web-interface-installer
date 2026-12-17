@@ -44,7 +44,11 @@ export function App() {
 
   // Delete printer modal state
   const [deleteModalPrinter, setDeleteModalPrinter] = useState<Printer | null>(null);
+  // The queue being duplicated stays set after the dialog closes, so it can
+  // animate out; each opening gets a new key, so it starts fresh.
   const [duplicateModalPrinter, setDuplicateModalPrinter] = useState<Printer | null>(null);
+  const [isDuplicateOpen, setIsDuplicateOpen] = useState(false);
+  const [duplicateSession, setDuplicateSession] = useState(0);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
   // Dark mode (defaults to light mode)
@@ -483,7 +487,11 @@ export function App() {
                   setDeleteModalPrinter(p);
                   setIsDeleteModalOpen(true);
                 }}
-                onDuplicate={(p) => setDuplicateModalPrinter(p)}
+                onDuplicate={(p) => {
+                  setDuplicateModalPrinter(p);
+                  setDuplicateSession((n) => n + 1);
+                  setIsDuplicateOpen(true);
+                }}
                 onAddPrinter={() => setIsAddPrinterOpen(true)}
                 onOpenServerSettings={() => {
                   setServerSettingsFocus(undefined);
@@ -568,10 +576,11 @@ export function App() {
         {/* Duplicate Queue Modal */}
         {duplicateModalPrinter && (
           <DuplicatePrinterModal
-            key={duplicateModalPrinter.name}
+            key={duplicateSession}
+            isOpen={isDuplicateOpen}
             printer={duplicateModalPrinter}
             existingNames={printers.map((p) => p.name)}
-            onClose={() => setDuplicateModalPrinter(null)}
+            onClose={() => setIsDuplicateOpen(false)}
             onDuplicated={(newName) => {
               showToast(`Queue duplicated as "${newName}"`);
               fetchData(false);

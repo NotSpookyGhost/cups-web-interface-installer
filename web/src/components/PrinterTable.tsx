@@ -530,6 +530,11 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                                 role="menu"
                                 aria-label={`Actions for ${printer.name}`}
                                 onKeyDown={handleMenuKeyDown}
+                                // Choosing an item puts focus back on the ⋮ button before the item
+                                // runs, so a dialog it opens returns focus there when it closes.
+                                onClickCapture={(e) => {
+                                  if ((e.target as Element).closest('[role="menuitem"]')) focusMenuButton();
+                                }}
                                 style={
                                   menuPlacement
                                     ? {
