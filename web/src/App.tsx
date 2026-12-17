@@ -12,6 +12,7 @@ import { FleetAuditModal } from './components/FleetAuditModal';
 import { AddPrinterModal } from './components/AddPrinterModal';
 import { ServerSettingsModal } from './components/ServerSettingsModal';
 import { LogsViewer } from './components/LogsViewer';
+import { logPeriodCovering } from './utils/format';
 import {
   Printer as PrinterIcon,
   CheckCircle2,
@@ -29,6 +30,26 @@ export function App() {
 
   // Top-level navigation tab: 'printers' | 'jobs' | 'logs'
   const [activeTab, setActiveTab] = useState<'printers' | 'jobs' | 'logs'>('printers');
+  // What a printer's or job's "View Logs" narrowed the Logs page to. Each
+  // opening gets a new key, so the page starts again from it.
+  const [logsScope, setLogsScope] = useState<{ printer?: string; job?: string; minPeriodHours?: number }>({});
+  const [logsScopeKey, setLogsScopeKey] = useState(0);
+
+  // The tabs open the Logs page on every printer.
+  const selectTab = (next: 'printers' | 'jobs' | 'logs') => {
+    if (next === 'logs' && (logsScope.printer || logsScope.job)) {
+      setLogsScope({});
+      setLogsScopeKey((k) => k + 1);
+    }
+    setActiveTab(next);
+  };
+
+  const openLogs = (scope: { printer?: string; job?: string; minPeriodHours?: number }) => {
+    setLogsScope(scope);
+    setLogsScopeKey((k) => k + 1);
+    setActiveTab('logs');
+    document.getElementById('tab-logs')?.focus();
+  };
 
   // Modal states for PPD configuration & Rosetta 2 audit
   const [configModalPrinter, setConfigModalPrinter] = useState<Printer | null>(null);
@@ -370,7 +391,7 @@ export function App() {
             }
             e.preventDefault();
             const nextTab = tabs[nextIdx];
-            setActiveTab(nextTab);
+            selectTab(nextTab);
             document.getElementById(`tab-${nextTab}`)?.focus();
           };
           const tab = (active: boolean) =>
@@ -395,7 +416,7 @@ export function App() {
                 aria-selected={activeTab === 'printers'}
                 aria-controls="tabpanel-printers"
                 tabIndex={activeTab === 'printers' ? 0 : -1}
-                onClick={() => setActiveTab('printers')}
+                onClick={() => selectTab('printers')}
                 className={tab(activeTab === 'printers')}
               >
                 <span>Printers &amp; Queues</span>
@@ -408,7 +429,7 @@ export function App() {
                 aria-selected={activeTab === 'jobs'}
                 aria-controls="tabpanel-jobs"
                 tabIndex={activeTab === 'jobs' ? 0 : -1}
-                onClick={() => setActiveTab('jobs')}
+                onClick={() => selectTab('jobs')}
                 className={tab(activeTab === 'jobs')}
               >
                 <span>Print Jobs</span>
@@ -427,7 +448,7 @@ export function App() {
                 aria-selected={activeTab === 'logs'}
                 aria-controls="tabpanel-logs"
                 tabIndex={activeTab === 'logs' ? 0 : -1}
-                onClick={() => setActiveTab('logs')}
+                onClick={() => selectTab('logs')}
                 className={tab(activeTab === 'logs')}
               >
                 <span>Logs &amp; Diagnostics</span>
@@ -498,6 +519,7 @@ export function App() {
                   setIsServerSettingsOpen(true);
                 }}
                 onPrintTestPage={handlePrintTestPage}
+                onViewLogs={(p) => openLogs({ printer: p.name })}
               />
             )}
           </div>
@@ -513,6 +535,11 @@ export function App() {
               onHoldJob={handleHoldJob}
               onReleaseJob={handleReleaseJob}
               onRestartJob={handleRestartJob}
+              onViewLogs={(job) =>
+                // The job alone, not its printer too: once CUPS rotates away the
+                // line that names the printer, the job's other lines name none.
+                openLogs({ job: job.id, minPeriodHours: logPeriodCovering(job.submitted_at) })
+              }
             />
           </div>
         )}
@@ -521,6 +548,10 @@ export function App() {
         {activeTab === 'logs' && (
           <div id="tabpanel-logs" role="tabpanel" aria-labelledby="tab-logs">
             <LogsViewer
+              key={logsScopeKey}
+              initialPrinter={logsScope.printer}
+              initialJob={logsScope.job}
+              minPeriodHours={logsScope.minPeriodHours}
               onOpenServerSettings={() => {
                 setServerSettingsFocus('log_level');
                 setIsServerSettingsOpen(true);

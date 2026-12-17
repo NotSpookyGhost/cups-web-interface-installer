@@ -67,12 +67,18 @@ type LogSummary struct {
 	Truncated bool `json:"truncated"`
 }
 
-// LogQuery selects which log entries the logs page lists. Only the listing is
-// filtered: the summary always counts the whole period.
+// LogQuery selects which log entries the logs page lists. The period, printer
+// and job set the scope that the summary counts; level, search and cause only
+// filter the listing.
 type LogQuery struct {
 	Lines int    // newest entries to list, 1 to 1000
 	Level string // "all", "error", "warn", "problems", "info" or "debug"
 	Hours int    // the period: entries from the last Hours hours
+	// Printer, if set, keeps entries of this queue (case ignored, as CUPS does),
+	// including the lines of its jobs.
+	Printer string
+	// Job, if set, keeps entries of this job ID.
+	Job string
 	// Search, if set, keeps entries whose message, printer, job, or diagnosis
 	// contains it, ignoring case.
 	Search string
@@ -139,6 +145,8 @@ type SystemStatus struct {
 	PrintersCount       int       `json:"printers_count"`
 	ActiveJobsCount     int       `json:"active_jobs_count"`
 	ServerAddress       string    `json:"server_address"`
+	// OSVersion is the macOS version, such as "15.2"; empty elsewhere.
+	OSVersion string `json:"os_version,omitempty"`
 }
 
 // OptionChoice represents a selectable choice for a printer option.

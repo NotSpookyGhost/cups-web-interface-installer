@@ -16,6 +16,17 @@ import type {
   LaunchAgentStatus,
 } from '../types/cups';
 
+/** What the logs page asks the server for; see apiClient.getLogs. */
+export interface LogsQuery {
+  lines?: number;
+  level?: string;
+  hours?: number;
+  search?: string;
+  cause?: string;
+  printer?: string;
+  job?: string;
+}
+
 const API_BASE = '/api/v1';
 
 // Session token management: reads token from URL query or sessionStorage, then cleans URL
@@ -361,19 +372,17 @@ export const api = {
 
   /**
    * Lists the newest `lines` log entries from the last `hours` that match the
-   * level, search text and root-cause code. The server searches the whole
-   * period, not only the entries it returns.
+   * level, search text and root-cause code. `printer` and `job` narrow the
+   * scope, so the summary counts only that queue or job. The server searches
+   * the whole period, not only the entries it returns.
    */
-  async getLogs(
-    lines: number = 100,
-    level: string = 'all',
-    hours: number = 24,
-    search: string = '',
-    cause: string = ''
-  ): Promise<LogsResponse> {
+  async getLogs(query: LogsQuery): Promise<LogsResponse> {
+    const { lines = 100, level = 'all', hours = 24, search, cause, printer, job } = query;
     const params = new URLSearchParams({ lines: String(lines), level, hours: String(hours) });
     if (search) params.set('q', search);
     if (cause) params.set('cause', cause);
+    if (printer) params.set('printer', printer);
+    if (job) params.set('job', job);
     const res = await apiFetch(`${API_BASE}/system/logs?${params}`);
     return handleResponse<LogsResponse>(res);
   },

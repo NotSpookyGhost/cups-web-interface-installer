@@ -722,7 +722,18 @@ func TestSystemLogsPeriod(t *testing.T) {
 		t.Errorf("cause=%s: matched %d, want the chip's count %d", cause.Code, byCause.Matched, cause.Count)
 	}
 
-	for _, bad := range []string{"cause=Filter%20Failed", "cause=a%3Bb", "q=" + strings.Repeat("x", 201)} {
+	// A printer or job scopes the summary too.
+	office := getLogs(t, srv, "lines=50&level=all&hours=1&printer=office_laserjet_pro")
+	if office.Summary.Total != 2 || office.Matched != 2 {
+		t.Errorf("printer=office_laserjet_pro: total %d, matched %d; want 2 and 2", office.Summary.Total, office.Matched)
+	}
+	job := getLogs(t, srv, "lines=50&level=all&hours=1&job=102")
+	if job.Summary.Total != 2 || job.Summary.Errors != 2 {
+		t.Errorf("job=102: total %d, errors %d; want 2 and 2", job.Summary.Total, job.Summary.Errors)
+	}
+
+	for _, bad := range []string{"cause=Filter%20Failed", "cause=a%3Bb", "q=" + strings.Repeat("x", 201),
+		"printer=a%20b", "printer=a%2Fb", "job=12a", "job=-1", "job=12345678901"} {
 		req := newTestReq(srv, "GET", "/api/v1/system/logs?"+bad, nil)
 		w := httptest.NewRecorder()
 		srv.Handler().ServeHTTP(w, req)

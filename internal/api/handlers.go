@@ -629,12 +629,27 @@ func (s *Server) handleGetSystemLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// printer and job scope the page to one queue or job, as its "View logs"
+	// links do.
+	printer := r.URL.Query().Get("printer")
+	if printer != "" && !cups.IsValidPrinterName(printer) {
+		writeError(w, http.StatusBadRequest, "invalid printer name")
+		return
+	}
+	job := r.URL.Query().Get("job")
+	if job != "" && !logJobID.MatchString(job) {
+		writeError(w, http.StatusBadRequest, "invalid job ID")
+		return
+	}
+
 	logs, err := s.adapter.GetLogs(cups.LogQuery{
-		Lines:  lines,
-		Level:  level,
-		Hours:  hours,
-		Search: search,
-		Cause:  cause,
+		Lines:   lines,
+		Level:   level,
+		Hours:   hours,
+		Printer: printer,
+		Job:     job,
+		Search:  search,
+		Cause:   cause,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -651,6 +666,9 @@ const (
 
 // logCauseCode is the form of a diagnostic code, such as "filter_failed".
 var logCauseCode = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
+
+// logJobID is the form of a CUPS job ID.
+var logJobID = regexp.MustCompile(`^[0-9]{1,10}$`)
 
 func (s *Server) handleGetLaunchAgent(w http.ResponseWriter, r *http.Request) {
 	status, err := s.adapter.GetLaunchAgentStatus()

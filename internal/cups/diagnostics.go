@@ -269,6 +269,8 @@ var (
 	printerInURL   = regexp.MustCompile(`printers/([A-Za-z0-9_.-]+)`)
 	jobInMsg       = regexp.MustCompile(`\[Job\s+(\d+)\]`)
 	cupsDateFormat = "02/Jan/2006:15:04:05 -0700"
+	// The one job line that names the queue: [Job 82] Queued on "Office" by "ann".
+	jobQueuedOn = regexp.MustCompile(`^\[Job\s+\d+\]\s+Queued on "([^"]+)"`)
 )
 
 // logLevelForCode maps a CUPS level letter to the levels this app shows.
@@ -355,7 +357,44 @@ func ParseLogEntries(content string) []LogEntry {
 			Diagnostic: ClassifyError(msg),
 		})
 	}
+	attributeJobPrinters(entries)
 	return entries
+}
+
+// attributeJobPrinters sets the printer of job lines that don't name one.
+// CUPS names the queue only in a job's "Queued on" line; its other lines
+// ("The printer is not responding.", "Job completed.") carry just [Job N].
+// Each line takes the queue of the latest "Queued on" line before it for the
+// same job, so a job number CUPS reuses later gets its new queue; the few
+// lines CUPS writes just before it (the banner pages) take the next one.
+// entries must be oldest first; entries that already name a printer are kept.
+func attributeJobPrinters(entries []LogEntry) {
+	queueOf := func(e LogEntry) string {
+		if e.JobID == "" {
+			return ""
+		}
+		if m := jobQueuedOn.FindStringSubmatch(e.Message); m != nil {
+			return m[1]
+		}
+		return ""
+	}
+	fill := func(i int, printerOf map[string]string) {
+		e := &entries[i]
+		if q := queueOf(*e); q != "" {
+			printerOf[e.JobID] = q
+		}
+		if e.JobID != "" && e.Printer == "" {
+			e.Printer = printerOf[e.JobID]
+		}
+	}
+	printerOf := map[string]string{}
+	for i := range entries {
+		fill(i, printerOf)
+	}
+	printerOf = map[string]string{}
+	for i := len(entries) - 1; i >= 0; i-- {
+		fill(i, printerOf)
+	}
 }
 
 // ParseErrorLog parses CUPS log content and returns the newest maxLines
@@ -382,7 +421,7 @@ func filterAndLimit(entries []LogEntry, maxLines int, levelFilter string) []LogE
 }
 
 // BuildLogsResponse keeps the entries at or after since (the last q.Hours
-// hours), then:
+// hours), and of q.Printer and q.Job when set, then:
 //   - counts errors, warnings and diagnostics over all of them, whatever the
 //     level filter or line limit, so every view of the logs page agrees;
 //   - lists the newest q.Lines entries that match the level, search text and
@@ -391,11 +430,20 @@ func filterAndLimit(entries []LogEntry, maxLines int, levelFilter string) []LogE
 // truncated says the log was cut short by the read limit before reaching
 // since, so the counts are a minimum.
 func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncated bool) *LogsResponse {
+	// The printer and job narrow the scope like the period does, so the counts
+	// and causes describe that printer or job, not the whole server.
 	var inPeriod []LogEntry
 	for _, e := range entries {
-		if !e.Timestamp.IsZero() && !e.Timestamp.Before(since) {
-			inPeriod = append(inPeriod, e)
+		if e.Timestamp.IsZero() || e.Timestamp.Before(since) {
+			continue
 		}
+		if q.Printer != "" && !strings.EqualFold(e.Printer, q.Printer) {
+			continue
+		}
+		if q.Job != "" && e.JobID != q.Job {
+			continue
+		}
+		inPeriod = append(inPeriod, e)
 	}
 
 	summary := LogSummary{

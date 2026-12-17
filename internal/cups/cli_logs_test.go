@@ -287,3 +287,75 @@ func TestReadCupsdLogLevel(t *testing.T) {
 		t.Errorf("unreadable cupsd.conf: got %q, want empty", got)
 	}
 }
+
+func TestAttributeJobPrinters(t *testing.T) {
+	now := time.Now().Add(-time.Hour)
+	at := func(s int) time.Time { return now.Add(time.Duration(s) * time.Second) }
+	log := logLine("I", at(0), `[Job 80] Adding start banner page "none".`) +
+		logLine("I", at(1), `[Job 80] Queued on "こんにちは" by "ann".`) +
+		logLine("E", at(2), `[Job 80] The printer is not responding.`) +
+		logLine("E", at(3), `[Job 81] The printer is not responding.`) + // never queued in this log
+		logLine("E", at(4), `[Job 82] Stopped - Filter failed for ipp://localhost/printers/Named`) +
+		logLine("I", at(5), `[Job 82] Queued on "Other" by "ann".`) +
+		logLine("I", at(6), `[Job 80] Queued on "Reused" by "bob".`) + // CUPS reused the number
+		logLine("I", at(7), `[Job 80] Job completed.`)
+
+	var got []string
+	for _, e := range ParseLogEntries(log) {
+		got = append(got, e.Printer)
+	}
+	want := []string{"こんにちは", "こんにちは", "こんにちは", "", "Named", "Other", "Reused", "Reused"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("printers = %q, want %q", got, want)
+	}
+}
+
+func TestBuildLogsResponseScopesToPrinterAndJob(t *testing.T) {
+	now := time.Now().Add(-time.Hour)
+	log := logLine("I", now, `[Job 1] Queued on "Office" by "ann".`) +
+		logLine("E", now, `[Job 1] Stopped - Filter failed`) +
+		logLine("I", now, `[Job 2] Queued on "Lab" by "ann".`) +
+		logLine("E", now, `[Job 2] Stopped - Filter failed`) +
+		logLine("W", now, `[Job 2] Printer is offline.`) +
+		logLine("E", now, `[Job 12] Stopped - Filter failed`)
+	entries := ParseLogEntries(log)
+	since := now.Add(-time.Minute)
+
+	// Case is ignored, as CUPS ignores it in queue names.
+	office := BuildLogsResponse(entries, LogQuery{Lines: 100, Level: "all", Hours: 24, Printer: "office"}, since, false)
+	if office.Summary.Total != 2 || office.Summary.Errors != 1 || office.Summary.Warnings != 0 || office.Matched != 2 {
+		t.Errorf("printer=office: total %d, errors %d, warnings %d, matched %d; want 2, 1, 0, 2",
+			office.Summary.Total, office.Summary.Errors, office.Summary.Warnings, office.Matched)
+	}
+
+	// Job 1 is exactly job 1, not job 12.
+	job := BuildLogsResponse(entries, LogQuery{Lines: 100, Level: "error", Hours: 24, Job: "1"}, since, false)
+	if job.Summary.Total != 2 || job.Matched != 1 || job.Entries[0].JobID != "1" {
+		t.Errorf("job=1: total %d, matched %d; want 2 and 1", job.Summary.Total, job.Matched)
+	}
+	if len(job.Summary.Categories) != 1 || job.Summary.Categories[0].Count != 1 {
+		t.Errorf("job=1: causes %+v, want one with a count of 1", job.Summary.Categories)
+	}
+}
+
+func TestCLIGetLogsAttributesJobsAcrossRotation(t *testing.T) {
+	dir := withLogDir(t)
+	now := time.Now()
+	rotated := logLine("I", now.Add(-3*time.Hour), `[Job 5] Queued on "Office" by "ann".`)
+	current := logLine("E", now.Add(-time.Hour), `[Job 5] The printer is not responding.`)
+	if err := os.WriteFile(filepath.Join(dir, "error_log.O"), []byte(rotated), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "error_log"), []byte(current), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	a := NewCLIAdapter()
+	res, err := a.GetLogs(LogQuery{Lines: 100, Level: "error", Hours: 24, Printer: "Office"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Matched != 1 {
+		t.Errorf("expected the current file's job line under Office, matched %d", res.Matched)
+	}
+}

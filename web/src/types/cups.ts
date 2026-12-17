@@ -108,6 +108,8 @@ export interface SystemStatus {
   printers_count: number;
   active_jobs_count: number;
   server_address: string;
+  /** The macOS version, such as "15.2"; absent on other systems. */
+  os_version?: string;
 }
 
 export interface OptionChoice {

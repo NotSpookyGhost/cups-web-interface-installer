@@ -14,6 +14,7 @@ import {
   Layers,
   Network,
   FileText,
+  ScrollText,
 } from 'lucide-react';
 import type { Printer } from '../types/cups';
 import type { ConfigModalTab } from './PrinterConfigModal';
@@ -38,6 +39,8 @@ interface PrinterTableProps {
   onAddPrinter: () => void;
   onOpenServerSettings: () => void;
   onPrintTestPage: (name: string) => Promise<void>;
+  /** Opens the Logs page on this queue's entries. */
+  onViewLogs: (printer: Printer) => void;
 }
 
 // Where the open "More options" menu sits in the window.
@@ -60,6 +63,7 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
   onAddPrinter,
   onOpenServerSettings,
   onPrintTestPage,
+  onViewLogs,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeKebab, setActiveKebab] = useState<string | null>(null);
@@ -565,6 +569,20 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                                 >
                                   <FileText className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
                                   <span>Print Test Page</span>
+                                </button>
+
+                                {/* View Logs: the Logs page narrowed to this queue */}
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setActiveKebab(null);
+                                    onViewLogs(printer);
+                                  }}
+                                  className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/70 flex items-center space-x-2.5 transition cursor-pointer"
+                                >
+                                  <ScrollText className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                                  <span>View Logs</span>
                                 </button>
 
                                 {/* Default Options */}

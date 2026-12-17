@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -458,6 +459,13 @@ func (a *CLIAdapter) GetSystemStatus() (*SystemStatus, error) {
 		status.CUPSVersion = strings.TrimSpace(verOut)
 	} else {
 		status.CUPSVersion = "2.x (Standard CUPS)"
+	}
+
+	// The macOS version, for the logs export's header.
+	if runtime.GOOS == "darwin" {
+		if out, err := a.runCommand(ctx, "sw_vers", "-productVersion"); err == nil {
+			status.OSVersion = strings.TrimSpace(out)
+		}
 	}
 
 	// Check cupsctl

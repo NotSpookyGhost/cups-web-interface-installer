@@ -10,6 +10,7 @@ import {
   type SegmentOption,
 } from './Toolbar';
 import type { LogEntry, LogSummary } from '../types/cups';
+import { buildLogExport, collapseRepeats, downloadText, formatLogLine, logExportFileName } from '../utils/logExport';
 import {
   LOG_LEVEL_LABEL,
   LOG_PERIOD_OPTIONS,
@@ -30,6 +31,8 @@ import {
   ChevronUp,
   Clock,
   Terminal,
+  Download,
+  Repeat,
   X,
 } from 'lucide-react';
 
@@ -56,17 +59,31 @@ function loadPeriod(): number {
 interface LogsViewerProps {
   /** Opens the CUPS Settings dialog, where debug logging is switched on or off. */
   onOpenServerSettings?: () => void;
+  /** Opens the page on one queue's logs, as a printer's "View Logs" does. */
+  initialPrinter?: string;
+  /** Opens the page on one job's logs, as a job's "Logs" button does. */
+  initialJob?: string;
+  /**
+   * The period must reach back this far, so a job's logs are in it. A longer
+   * remembered period is kept; this one isn't remembered.
+   */
+  minPeriodHours?: number;
 }
 
 // Levels at which CUPS doesn't write info entries.
 const QUIET_LOG_LEVELS = ['none', 'emerg', 'alert', 'crit', 'error', 'warn'];
 
-export const LogsViewer: React.FC<LogsViewerProps> = ({ onOpenServerSettings }) => {
+export const LogsViewer: React.FC<LogsViewerProps> = ({
+  onOpenServerSettings,
+  initialPrinter = '',
+  initialJob = '',
+  minPeriodHours,
+}) => {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [summary, setSummary] = useState<LogSummary | null>(null);
   const [matched, setMatched] = useState<number>(0);
   const [logLevel, setLogLevel] = useState<string>('');
-  const [periodHours, setPeriodHours] = useState<number>(loadPeriod);
+  const [periodHours, setPeriodHours] = useState<number>(() => Math.max(loadPeriod(), minPeriodHours ?? 0));
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [levelFilter, setLevelFilter] = useState<string>('all');
@@ -76,11 +93,16 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({ onOpenServerSettings }) 
   const [appliedSearch, setAppliedSearch] = useState<string>('');
   // A root-cause chip's diagnostic code, or '' for none.
   const [causeFilter, setCauseFilter] = useState<string>('');
+  // The queue and job the page is narrowed to, or '' for all. Unlike the
+  // filters above, they narrow the counts too.
+  const [printerFilter, setPrinterFilter] = useState<string>(initialPrinter);
+  const [jobFilter, setJobFilter] = useState<string>(initialJob);
   // Only the newest request may update the page, so a slow response for an
   // older search can't replace newer results.
   const requestSeq = useRef(0);
   const [autoRefresh, setAutoRefresh] = useState<boolean>(true);
   const [copied, setCopied] = useState<boolean>(false);
+  const [downloading, setDownloading] = useState<boolean>(false);
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
   const [expandedDiagnostics, setExpandedDiagnostics] = useState<Record<number, boolean>>({});
 
@@ -89,7 +111,15 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({ onOpenServerSettings }) 
     try {
       setLoading(true);
       setError(null);
-      const data = await apiClient.getLogs(lineCount, levelFilter, periodHours, appliedSearch, causeFilter);
+      const data = await apiClient.getLogs({
+        lines: lineCount,
+        level: levelFilter,
+        hours: periodHours,
+        search: appliedSearch,
+        cause: causeFilter,
+        printer: printerFilter,
+        job: jobFilter,
+      });
       if (seq !== requestSeq.current) return;
       setLogs(data.entries);
       setMatched(data.matched);
@@ -105,7 +135,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({ onOpenServerSettings }) 
     } finally {
       if (seq === requestSeq.current) setLoading(false);
     }
-  }, [lineCount, levelFilter, periodHours, appliedSearch, causeFilter]);
+  }, [lineCount, levelFilter, periodHours, appliedSearch, causeFilter, printerFilter, jobFilter]);
 
   // Search once typing pauses, from the first page of results.
   useEffect(() => {
@@ -119,7 +149,14 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({ onOpenServerSettings }) 
   }, [searchQuery, appliedSearch]);
 
   const isFiltering = appliedSearch !== '' || causeFilter !== '';
+  // " for job #12" or " for Office", to name the scope in the page's sentences.
+  const scopeText = jobFilter ? ` for job #${jobFilter}` : printerFilter ? ` for ${printerFilter}` : '';
 
+  const narrowTo = (printer: string, job: string) => {
+    setPrinterFilter(printer);
+    setJobFilter(job);
+    setLineCount(LINE_STEPS[0]);
+  };
 
   useEffect(() => {
     fetchLogs();
@@ -140,19 +177,49 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({ onOpenServerSettings }) 
     }));
   };
 
-  // The server has already applied every filter; show the newest first.
+  // The server has already applied every filter; show the newest first, with
+  // runs of the same message folded into one row.
   const filteredLogs = useMemo(() => [...logs].reverse(), [logs]);
+  const rows = useMemo(() => collapseRepeats(filteredLogs), [filteredLogs]);
 
   const handleCopy = () => {
-    const text = filteredLogs
-      .map(
-        (l) =>
-          `[${l.raw_date}] [${l.level.toUpperCase()}] ${l.printer ? `[${l.printer}] ` : ''}${l.job_id ? `[Job ${l.job_id}] ` : ''}${l.message}`
-      )
-      .join('\n');
+    const text = filteredLogs.map((l) => formatLogLine(l, !printerFilter)).join('\n');
     navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  // Downloads every match the server can list (its 1,000 limit), not just the
+  // rows shown, with a header that says what was chosen and on which system.
+  const handleDownload = async () => {
+    setDownloading(true);
+    try {
+      const [data, status] = await Promise.all([
+        apiClient.getLogs({
+          lines: LINE_STEPS[LINE_STEPS.length - 1],
+          level: levelFilter,
+          hours: periodHours,
+          search: appliedSearch,
+          cause: causeFilter,
+          printer: printerFilter,
+          job: jobFilter,
+        }),
+        // The versions are a courtesy: export without them rather than fail.
+        apiClient.getSystemStatus().catch(() => null),
+      ]);
+      const scope = {
+        printer: printerFilter,
+        job: jobFilter,
+        level: levelFilter === 'all' ? '' : (levelTabs.find((t) => t.key === levelFilter)?.label ?? levelFilter),
+        search: appliedSearch,
+        cause: data.summary.categories.find((c) => c.code === causeFilter)?.title ?? causeFilter,
+      };
+      downloadText(logExportFileName(scope), buildLogExport(data, scope, status));
+    } catch (err: any) {
+      setError(err?.message || 'Failed to download logs');
+    } finally {
+      setDownloading(false);
+    }
   };
 
   const handleCopyCommand = (cmd: string) => {
@@ -337,13 +404,34 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({ onOpenServerSettings }) 
               )}
             </p>
 
+          {/* The queue or job the page is narrowed to; each chip widens it again. */}
+          {(printerFilter || jobFilter) && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-semibold text-slate-600 dark:text-slate-300">Showing only</span>
+              {printerFilter && (
+                <ScopeChip
+                  label={`Printer ${printerFilter}`}
+                  clearLabel="Show logs of every printer"
+                  onClear={() => narrowTo('', '')}
+                />
+              )}
+              {jobFilter && (
+                <ScopeChip
+                  label={`Job #${jobFilter}`}
+                  clearLabel={printerFilter ? `Show every job on ${printerFilter}` : 'Show logs of every job'}
+                  onClear={() => narrowTo(printerFilter, '')}
+                />
+              )}
+            </div>
+          )}
+
           {/* Diagnosed root causes in the period; each one filters the list. */}
           {stats.categories.length > 0 && (
             <div>
               <div className="flex items-center gap-2 mb-2">
                 <Wrench className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
                 <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  Top causes in the last {periodLabel}
+                  Top causes{scopeText} in the last {periodLabel}
                 </span>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -413,12 +501,23 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({ onOpenServerSettings }) 
           <span aria-live="polite">
             {summary &&
               (matched === 0
-                ? `No ${isFiltering ? 'matches' : 'entries'} in the last ${periodLabel}`
+                ? `No ${isFiltering ? 'matches' : 'entries'}${scopeText} in the last ${periodLabel}`
                 : logs.length < matched
                   ? `Showing the newest ${logs.length.toLocaleString()} of ${matched.toLocaleString()} ${isFiltering ? 'matches' : 'entries'}`
                   : `Showing ${matched === 1 ? '1' : `all ${matched.toLocaleString()}`} ${isFiltering ? (matched === 1 ? 'match' : 'matches') : matched === 1 ? 'entry' : 'entries'}`)}
             {summary?.truncated && ' (the log is too large to read in full, so the counts may be higher)'}
           </span>
+          <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={matched === 0 || downloading}
+            title="Save every matching entry (up to 1,000) as a text file, with the CUPS and macOS versions and the filters chosen"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors disabled:opacity-50 cursor-pointer"
+          >
+            <Download className={`h-3.5 w-3.5 ${downloading ? 'animate-pulse' : ''}`} aria-hidden="true" />
+            <span>{downloading ? 'Preparing…' : 'Download'}</span>
+          </button>
           <button
             type="button"
             onClick={handleCopy}
@@ -438,6 +537,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({ onOpenServerSettings }) 
               </>
             )}
           </button>
+          </div>
         </div>
         <div className="hidden md:grid md:grid-cols-[124px_84px_1fr_auto] gap-3 py-2.5 px-4 bg-slate-50 dark:bg-slate-900/60 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-slate-700">
           <span>Timestamp</span>
@@ -463,14 +563,14 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({ onOpenServerSettings }) 
                 <>
                   <Info className="h-8 w-8 mx-auto text-slate-400 mb-2" aria-hidden="true" />
                   <p className="font-medium text-sm text-slate-900 dark:text-white">
-                    No log entries in the last {periodLabel} match your filter
+                    No log entries{scopeText} in the last {periodLabel} match your filter
                   </p>
                   <p className="text-xs mt-1">Try a longer period, another level, or clearing the search.</p>
                 </>
               )}
             </div>
           ) : (
-            filteredLogs.map((entry, idx) => {
+            rows.map(({ entry, count, oldest, printers }, idx) => {
               const hasDiag = !!entry.diagnostic;
               const isExpanded = expandedDiagnostics[idx] ?? true;
               const isErrorDiag = entry.diagnostic?.severity === 'error';
@@ -492,11 +592,18 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({ onOpenServerSettings }) 
               }
 
               const stamp = splitLogTimestamp(entry.raw_date || '');
+              const repeated = count > 1;
+              const oldestStamp = repeated ? splitLogTimestamp(oldest.raw_date || '') : null;
+              const repeatTitle = `Logged ${count} times in a row, from ${oldest.raw_date} to ${entry.raw_date}`;
 
               return (
                 <div
                   key={idx}
-                  className={`hover:bg-slate-50/70 dark:hover:bg-slate-700/25 transition-colors ${
+                  className={`transition-colors ${
+                    repeated
+                      ? 'bg-slate-50 hover:bg-slate-100/80 dark:bg-slate-900/40 dark:hover:bg-slate-700/30'
+                      : 'hover:bg-slate-50/70 dark:hover:bg-slate-700/25'
+                  } ${
                     hasDiag
                       ? isErrorDiag
                         ? 'border-l-2 border-l-red-500'
@@ -508,7 +615,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({ onOpenServerSettings }) 
                   <div className="py-3 px-4 flex flex-col md:grid md:grid-cols-[124px_84px_1fr_auto] md:items-start gap-2.5 md:gap-3 text-xs font-mono">
                     <div
                       className="flex items-start gap-2 text-slate-500 dark:text-slate-400 shrink-0 select-none"
-                      title={entry.raw_date}
+                      title={repeated ? repeatTitle : entry.raw_date}
                     >
                       <span className="shrink-0 mt-0.5" aria-hidden="true">{icon}</span>
                       {stamp ? (
@@ -516,6 +623,13 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({ onOpenServerSettings }) 
                         // narrow screens the two sit on one line.
                         <span className="flex flex-row md:flex-col gap-x-2 gap-y-0.5 whitespace-nowrap">
                           <span className="text-slate-900 dark:text-slate-200">{stamp.time}</span>
+                          {/* A repeated row covers a span of time: say where it starts. */}
+                          {repeated && (
+                            <span className="font-sans font-semibold text-slate-700 dark:text-slate-300">
+                              from {oldestStamp?.date && oldestStamp.date !== stamp.date ? `${oldestStamp.date} ` : ''}
+                              {oldestStamp?.time ?? oldest.raw_date}
+                            </span>
+                          )}
                           <span>{stamp.date}</span>
                         </span>
                       ) : (
@@ -523,20 +637,38 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({ onOpenServerSettings }) 
                       )}
                     </div>
 
-                    <div>
+                    <div className="flex flex-row md:flex-col items-start gap-1.5">
                       <span
                         className={`inline-block text-xs px-2 py-0.5 rounded-sm font-bold uppercase tracking-wider ${badgeColor}`}
                       >
                         {entry.level}
                       </span>
+                      {repeated && (
+                        <span
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm font-sans text-xs font-bold bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900 whitespace-nowrap"
+                          title={repeatTitle}
+                          aria-label={`Repeated ${count} times`}
+                        >
+                          <Repeat className="h-3 w-3" aria-hidden="true" />
+                          {count.toLocaleString()}×
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex items-start gap-2 flex-wrap min-w-0">
-                      {entry.printer && (
+                      {printers.length > 1 ? (
+                        // One request sent to many queues: name them on hover.
+                        <span
+                          className="text-xs px-2 py-0.5 rounded font-medium bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-600 shrink-0"
+                          title={printers.length > 20 ? `${printers.slice(0, 20).join(', ')}, and ${printers.length - 20} more` : printers.join(', ')}
+                        >
+                          {printers.length} printers
+                        </span>
+                      ) : entry.printer && (
                         <button
                           type="button"
-                          onClick={() => setSearchQuery(entry.printer || '')}
-                          title={`Filter logs for printer ${entry.printer}`}
+                          onClick={() => narrowTo(entry.printer || '', '')}
+                          title={`Show only the logs of printer ${entry.printer}`}
                           className="text-xs px-2 py-0.5 rounded font-medium bg-blue-50 hover:bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:hover:bg-blue-900/80 dark:text-blue-300 border border-blue-200 dark:border-blue-800 shrink-0 cursor-pointer transition-colors"
                         >
                           {entry.printer}
@@ -546,8 +678,8 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({ onOpenServerSettings }) 
                       {entry.job_id && (
                         <button
                           type="button"
-                          onClick={() => setSearchQuery(`Job ${entry.job_id}`)}
-                          title={`Filter logs for Job #${entry.job_id}`}
+                          onClick={() => narrowTo(printerFilter, entry.job_id || '')}
+                          title={`Show only the logs of job #${entry.job_id}`}
                           className="text-xs px-2 py-0.5 rounded font-medium bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:hover:bg-indigo-900/80 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shrink-0 cursor-pointer transition-colors"
                         >
                           Job #{entry.job_id}
@@ -705,3 +837,23 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({ onOpenServerSettings }) 
     </div>
   );
 };
+
+/** A chip naming what the page is narrowed to, with a button to widen it. */
+const ScopeChip: React.FC<{ label: string; clearLabel: string; onClear: () => void }> = ({
+  label,
+  clearLabel,
+  onClear,
+}) => (
+  <span className="inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-lg font-medium bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+    {label}
+    <button
+      type="button"
+      onClick={onClear}
+      aria-label={clearLabel}
+      title={clearLabel}
+      className="p-0.5 rounded hover:bg-blue-100 dark:hover:bg-blue-900/80 cursor-pointer"
+    >
+      <X className="h-3 w-3" aria-hidden="true" />
+    </button>
+  </span>
+);
