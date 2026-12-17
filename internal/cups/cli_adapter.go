@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"github.com/PaperCutSoftware/cups-web-interface/internal/macos"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -49,6 +48,8 @@ type CLIAdapter struct {
 	accOnce     sync.Once
 
 	dupMu sync.Mutex // one duplicate at a time, so two can't race for a name
+
+	logCache logFileCache // parsed error_log files, reused while unchanged
 }
 
 // NewCLIAdapter creates a new CLI-based CUPS adapter.
@@ -1236,8 +1237,15 @@ func (a *CLIAdapter) GetServerSettings() (*ServerSettings, error) {
 		case "_remote_any", "_remote_printers":
 			settings.RemotePrinters = (v == "1")
 		case "_debug_logging":
-			settings.DebugLogging = (v == "1")
+			if v == "1" {
+				settings.LogLevel = "debug"
+			}
 		}
+	}
+
+	// cupsctl only says whether debug logging is on; cupsd.conf has the level.
+	if level := readCupsdLogLevel(); level != "" {
+		settings.LogLevel = level
 	}
 
 	return settings, nil
@@ -1261,10 +1269,10 @@ func (a *CLIAdapter) SetServerSettings(settings ServerSettings) error {
 		args = append(args, "--no-remote-any")
 	}
 
-	if settings.DebugLogging {
-		args = append(args, "--debug-logging")
-	} else {
-		args = append(args, "--no-debug-logging")
+	// Only when asked: --[no-]debug-logging would replace any other level
+	// (such as "info") with "debug" or "warn".
+	if settings.LogLevel != "" {
+		args = append(args, "LogLevel="+settings.LogLevel)
 	}
 
 	if _, err := a.runCommand(ctx, "cupsctl", args...); err != nil {
@@ -1272,76 +1280,6 @@ func (a *CLIAdapter) SetServerSettings(settings ServerSettings) error {
 	}
 
 	return nil
-}
-
-// readTailLog safely reads at most maxBytes from the end of a log file without buffering entire huge files in RAM.
-func readTailLog(path string, maxBytes int64) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	stat, err := f.Stat()
-	if err != nil {
-		return "", err
-	}
-
-	size := stat.Size()
-	offset := int64(0)
-	readLen := size
-	if size > maxBytes {
-		offset = size - maxBytes
-		readLen = maxBytes
-		if _, err := f.Seek(offset, io.SeekStart); err != nil {
-			return "", err
-		}
-	}
-
-	buf := make([]byte, readLen)
-	n, err := io.ReadFull(f, buf)
-	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
-		return "", err
-	}
-	return string(buf[:n]), nil
-}
-
-// GetLogs retrieves and parses entries from /var/log/cups/error_log.
-func (a *CLIAdapter) GetLogs(lines int, level string) ([]LogEntry, error) {
-	if lines <= 0 {
-		lines = 100
-	} else if lines > 1000 {
-		lines = 1000
-	}
-
-	logPaths := []string{
-		"/var/log/cups/error_log",
-		"/private/var/log/cups/error_log",
-	}
-
-	var content string
-	for _, p := range logPaths {
-		if data, err := readTailLog(p, 2<<20); err == nil && data != "" { // Max 2MB buffer
-			content = data
-			break
-		}
-	}
-
-	if content == "" {
-		// Fallback: try reading using tail if direct file read fails
-		ctx, cancel := context.WithTimeout(context.Background(), a.timeout)
-		defer cancel()
-		if out, err := a.runCommand(ctx, "tail", "-n", fmt.Sprintf("%d", lines*2), "/var/log/cups/error_log"); err == nil {
-			content = out
-		}
-	}
-
-	if content == "" {
-		return []LogEntry{}, nil
-	}
-
-	entries := ParseErrorLog(content, lines, level)
-	return entries, nil
 }
 
 // GetLaunchAgentStatus returns the current status of the LaunchAgent.

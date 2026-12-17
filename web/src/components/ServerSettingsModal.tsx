@@ -16,19 +16,26 @@ import {
 import type { ServerSettings, LaunchAgentStatus } from '../types/cups';
 import { api } from '../api/client';
 import { useModalDialog } from '../utils/useModalDialog';
+import { Select } from './Select';
+import { LOG_LEVEL_LABEL, LOG_LEVEL_OPTIONS, formatLogLevel } from '../utils/format';
 
 interface ServerSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess?: () => void;
+  /** A setting to move focus to once loaded, such as from the Logs page's Change link. */
+  focusSetting?: 'log_level';
 }
 
 export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
+  focusSetting,
 }) => {
   const [settings, setSettings] = useState<ServerSettings | null>(null);
+  // The log level as loaded, so it is sent only when the admin changes it.
+  const [loadedLogLevel, setLoadedLogLevel] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +69,10 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
       setLaunchAgentMsg(null);
       api
         .getServerSettings()
-        .then((s) => setSettings(s))
+        .then((s) => {
+          setSettings(s);
+          setLoadedLogLevel(s.log_level);
+        })
         .catch((err) => {
           const msg = err instanceof Error ? err.message : 'Failed to load CUPS server settings';
           setError(msg);
@@ -97,7 +107,11 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
     setSavedSuccess(false);
 
     try {
-      await api.setServerSettings(settings);
+      // Send the log level only when it changed, so applying other settings
+      // never resets a level set elsewhere.
+      const { log_level, ...rest } = settings;
+      await api.setServerSettings(log_level && log_level !== loadedLogLevel ? settings : rest);
+      setLoadedLogLevel(log_level);
       setSavedSuccess(true);
       if (onSuccess) onSuccess();
       setTimeout(() => {
@@ -111,6 +125,14 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
     }
   };
 
+  // Opened from a link to one setting: focus it once the settings have loaded.
+  const settingsLoaded = !loading && settings !== null;
+  useEffect(() => {
+    if (isOpen && settingsLoaded && focusSetting === 'log_level') {
+      document.getElementById('setting-log-level')?.focus();
+    }
+  }, [isOpen, settingsLoaded, focusSetting]);
+
   if (!isOpen) return null;
 
   return (
@@ -121,11 +143,11 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-in zoom-in-95 duration-200 focus:outline-none"
+        className="relative w-full max-w-lg max-h-[calc(100dvh-2rem)] flex flex-col bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-in zoom-in-95 duration-200 focus:outline-none"
       >
         
         {/* Header */}
-        <div className="px-6 py-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div className="shrink-0 px-6 py-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center space-x-3">
             <div className="p-2.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-2xl">
               <Settings className="w-5 h-5" aria-hidden="true" />
@@ -135,7 +157,7 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
                 CUPS Server Settings
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Daemon parameters managed via cupsctl
+                Settings for the CUPS print service on this computer
               </p>
             </div>
           </div>
@@ -149,9 +171,9 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
           </button>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSave}>
-          <div className="p-6 space-y-4">
+        {/* Form Body: scrolls on short screens, so the footer's buttons stay in view */}
+        <form onSubmit={handleSave} className="flex flex-col min-h-0">
+          <div className="p-6 space-y-4 overflow-y-auto min-h-0">
             {error && (
               <div
                 role="alert"
@@ -184,17 +206,17 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
               <div className="space-y-4">
                 {/* Setting 1: Share Printers */}
                 <div className="flex items-start space-x-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
-                  <Share2 className="w-5 h-5 text-slate-500 dark:text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <Share2 className="w-5 h-5 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
                   <div className="flex-1">
                     <label
                       htmlFor="setting-share-printers"
-                      className="text-xs font-semibold text-slate-900 dark:text-white block cursor-pointer"
+                      className="text-sm leading-5 font-semibold text-slate-900 dark:text-white block cursor-pointer"
                     >
                       Share connected printers on the local network
                     </label>
                     <p
                       id="setting-share-printers-desc"
-                      className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed"
+                      className="text-xs leading-[18px] text-slate-500 dark:text-slate-400 mt-1"
                     >
                       Enables cupsd to broadcast shared queues to other devices using Bonjour / mDNS.
                     </p>
@@ -207,23 +229,23 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
                     onChange={(e) =>
                       setSettings({ ...settings, share_printers: e.target.checked })
                     }
-                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 mt-1 cursor-pointer"
+                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 mt-0.5 cursor-pointer"
                   />
                 </div>
 
                 {/* Setting 2: Remote Any / Internet Access */}
                 <div className="flex items-start space-x-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
-                  <Globe className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <Globe className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />
                   <div className="flex-1">
                     <label
                       htmlFor="setting-remote-printers"
-                      className="text-xs font-semibold text-slate-900 dark:text-white block cursor-pointer"
+                      className="text-sm leading-5 font-semibold text-slate-900 dark:text-white block cursor-pointer"
                     >
                       Allow printing from the Internet (Remote Any)
                     </label>
                     <p
                       id="setting-remote-printers-desc"
-                      className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed"
+                      className="text-xs leading-[18px] text-slate-500 dark:text-slate-400 mt-1"
                     >
                       Allows CUPS to accept connections and print jobs from any IP address beyond the local network.
                     </p>
@@ -236,42 +258,56 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
                     onChange={(e) =>
                       setSettings({ ...settings, remote_printers: e.target.checked })
                     }
-                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 mt-1 cursor-pointer"
+                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 mt-0.5 cursor-pointer"
                   />
                 </div>
 
-                {/* Setting 3: Debug Logging */}
+                {/* Setting 3: CUPS log level (named as on the Logs page) */}
                 <div className="flex items-start space-x-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
-                  <FileCode className="w-5 h-5 text-slate-500 dark:text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <FileCode className="w-5 h-5 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
                   <div className="flex-1">
                     <label
-                      htmlFor="setting-debug-logging"
-                      className="text-xs font-semibold text-slate-900 dark:text-white block cursor-pointer"
+                      htmlFor="setting-log-level"
+                      className="text-sm leading-5 font-semibold text-slate-900 dark:text-white block cursor-pointer"
                     >
-                      Save debugging information for troubleshooting (Debug Logging)
+                      {LOG_LEVEL_LABEL}
                     </label>
                     <p
-                      id="setting-debug-logging-desc"
-                      className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed"
+                      id="setting-log-level-desc"
+                      className="text-xs leading-[18px] text-slate-500 dark:text-slate-400 mt-1"
                     >
-                      Sets LogLevel to 'debug' in cupsd.conf. Highly recommended when diagnosing stuck filters or PPD issues.
+                      What CUPS writes to its log, shown on the Logs page. Info adds routine activity; Debug adds
+                      everything and is for troubleshooting. Both fill the log faster, so CUPS replaces it sooner
+                      and older errors drop out of longer periods.
                     </p>
+                    <Select
+                      id="setting-log-level"
+                      aria-describedby="setting-log-level-desc"
+                      value={settings.log_level ?? ''}
+                      onChange={(e) => setSettings({ ...settings, log_level: e.target.value })}
+                      wrapperClassName="mt-3 w-56"
+                    >
+                      {!settings.log_level && (
+                        <option value="" disabled>
+                          Unknown
+                        </option>
+                      )}
+                      {settings.log_level &&
+                        !LOG_LEVEL_OPTIONS.some((o) => o.value === settings.log_level) && (
+                          <option value={settings.log_level}>{formatLogLevel(settings.log_level)} (current)</option>
+                        )}
+                      {LOG_LEVEL_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </Select>
                   </div>
-                  <input
-                    id="setting-debug-logging"
-                    aria-describedby="setting-debug-logging-desc"
-                    type="checkbox"
-                    checked={settings.debug_logging}
-                    onChange={(e) =>
-                      setSettings({ ...settings, debug_logging: e.target.checked })
-                    }
-                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 mt-1 cursor-pointer"
-                  />
                 </div>
 
                 {/* PaperCut Info Callout */}
-                <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-900/40 text-xs text-blue-800 dark:text-blue-300 leading-relaxed flex items-start space-x-2">
-                  <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-900/40 text-xs leading-[18px] text-blue-800 dark:text-blue-300 [&_code]:text-[0.9em] flex items-start space-x-2">
+                  <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-px" aria-hidden="true" />
                   <span>
                     Changes are applied to the live daemon instantly via <code>cupsctl</code> and survive service reloads.
                   </span>
@@ -281,10 +317,10 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
                 <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start space-x-3">
-                      <Power className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" aria-hidden="true" />
+                      <Power className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />
                       <div>
                         <div className="flex items-center gap-2">
-                          <h4 className="text-xs font-semibold text-slate-900 dark:text-white block">
+                          <h4 className="text-sm leading-5 font-semibold text-slate-900 dark:text-white">
                             macOS Login Auto-Start (LaunchAgent)
                           </h4>
                           {launchAgentLoading ? (
@@ -301,7 +337,7 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                        <p className="text-xs leading-[18px] text-slate-500 dark:text-slate-400 mt-1 [&_code]:text-[0.9em]">
                           Registers <code>cups-webui</code> under <code>~/Library/LaunchAgents</code> to start automatically in the background when logging into macOS.
                         </p>
                       </div>
@@ -319,18 +355,27 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
                   )}
 
                   {launchAgent?.supported && (
-                    <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs">
-                      <span className="text-xs text-slate-500 dark:text-slate-400 font-mono truncate max-w-[240px]" title={launchAgent.plist_path}>
-                        {launchAgent.plist_path.replace(/^.*\/LaunchAgents\//, '~/Library/LaunchAgents/')}
+                    <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3">
+                      {/* Cut the folder, not the file name, when space runs out. */}
+                      <span
+                        className="flex min-w-0 text-xs text-slate-500 dark:text-slate-400 font-mono"
+                        title={launchAgent.plist_path}
+                      >
+                        <span className="truncate">
+                          {launchAgent.plist_path
+                            .replace(/[^/]*$/, '')
+                            .replace(/^.*\/LaunchAgents\/$/, '~/Library/LaunchAgents/')}
+                        </span>
+                        <span className="shrink-0">{launchAgent.plist_path.replace(/^.*\//, '')}</span>
                       </span>
                       {launchAgent.installed ? (
                         <button
                           type="button"
                           disabled={launchAgentActionLoading}
                           onClick={() => handleManageLaunchAgent('uninstall')}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-800 transition disabled:opacity-50 cursor-pointer"
+                          className="inline-flex shrink-0 items-center gap-1.5 h-9 px-3.5 text-sm font-semibold rounded-lg text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-800 transition disabled:opacity-50 cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
                           <span>Remove Auto-Start</span>
                         </button>
                       ) : (
@@ -338,9 +383,9 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
                           type="button"
                           disabled={launchAgentActionLoading}
                           onClick={() => handleManageLaunchAgent('install')}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 transition disabled:opacity-50 cursor-pointer"
+                          className="inline-flex shrink-0 items-center gap-1.5 h-9 px-3.5 text-sm font-semibold rounded-lg text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 transition disabled:opacity-50 cursor-pointer"
                         >
-                          <Power className="w-3.5 h-3.5" />
+                          <Power className="w-4 h-4" aria-hidden="true" />
                           <span>Enable Auto-Start</span>
                         </button>
                       )}
@@ -352,27 +397,27 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
           </div>
 
           {/* Footer */}
-          <div className="px-6 py-4 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end space-x-2.5">
+          <div className="shrink-0 px-6 py-4 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end space-x-2.5">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-750 transition cursor-pointer"
+              className="inline-flex items-center h-9 px-4 rounded-lg text-sm font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-750 transition cursor-pointer"
             >
               Close
             </button>
             <button
               type="submit"
               disabled={saving || loading || !settings}
-              className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center space-x-1.5 h-9 px-4 rounded-lg text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition disabled:opacity-50 cursor-pointer"
             >
               {saving ? (
                 <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                   <span>Applying...</span>
                 </>
               ) : (
                 <>
-                  <Save className="w-3.5 h-3.5" />
+                  <Save className="w-4 h-4" aria-hidden="true" />
                   <span>Apply Changes</span>
                 </>
               )}

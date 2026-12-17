@@ -1,0 +1,289 @@
+package cups
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func logLine(level string, t time.Time, msg string) string {
+	return fmt.Sprintf("%s [%s] %s\n", level, t.Format(cupsDateFormat), msg)
+}
+
+func TestBuildLogsResponseCountsWholeWindow(t *testing.T) {
+	now := time.Now()
+	var b strings.Builder
+	b.WriteString(logLine("E", now.Add(-48*time.Hour), "[Job 1] Stopped - Filter failed")) // outside 24 h
+	for i := 0; i < 30; i++ {
+		b.WriteString(logLine("D", now.Add(-2*time.Hour), "noise"))
+	}
+	b.WriteString(logLine("E", now.Add(-3*time.Hour), "[Job 2] Stopped - Filter failed"))
+	b.WriteString(logLine("W", now.Add(-90*time.Minute), "[Job 3] Printer is offline."))
+	b.WriteString(logLine("C", now.Add(-time.Hour), "Unable to open \"/Library/Printers/PPDs/x\" - No such file or directory"))
+	b.WriteString(logLine("I", now.Add(-time.Minute), "Listening to 127.0.0.1:631"))
+
+	entries := ParseLogEntries(b.String())
+	since := now.Add(-24 * time.Hour)
+
+	for _, tc := range []struct {
+		lines int
+		level string
+	}{{5, "all"}, {1, "problems"}, {1000, "error"}, {10, "info"}} {
+		res := BuildLogsResponse(entries, LogQuery{Lines: tc.lines, Level: tc.level, Hours: 24}, since, false)
+		s := res.Summary
+		// The critical ("C") line counts as an error; the 48-hour-old error doesn't.
+		if s.Errors != 2 || s.Warnings != 1 {
+			t.Errorf("%d/%s: expected 2 errors and 1 warning, got %d and %d", tc.lines, tc.level, s.Errors, s.Warnings)
+		}
+		if s.Info != 1 || s.Debug != 30 || s.Total != 34 {
+			t.Errorf("%d/%s: expected 1 info, 30 debug, 34 in all, got %d, %d, %d", tc.lines, tc.level, s.Info, s.Debug, s.Total)
+		}
+		if len(res.Entries) > tc.lines {
+			t.Errorf("%d/%s: listed %d entries, over the limit", tc.lines, tc.level, len(res.Entries))
+		}
+		for _, e := range res.Entries {
+			if e.Timestamp.Before(since) {
+				t.Errorf("%d/%s: listed an entry from outside the window: %s", tc.lines, tc.level, e.Message)
+			}
+		}
+		if s.LogStartsAt != nil {
+			t.Errorf("log reaches back past the window, LogStartsAt should be unset")
+		}
+	}
+
+	// A one-hour window only holds the critical line and the info line.
+	short := BuildLogsResponse(entries, LogQuery{Lines: 100, Level: "all", Hours: 1}, now.Add(-time.Hour-time.Second), false)
+	if short.Summary.Errors != 1 || short.Summary.Warnings != 0 || len(short.Entries) != 2 {
+		t.Errorf("1 h window: got %d errors, %d warnings, %d entries", short.Summary.Errors, short.Summary.Warnings, len(short.Entries))
+	}
+}
+
+func TestBuildLogsResponseReportsShortLog(t *testing.T) {
+	now := time.Now()
+	start := now.Add(-2 * time.Hour)
+	entries := ParseLogEntries(logLine("E", start, "boom"))
+	s := BuildLogsResponse(entries, LogQuery{Lines: 10, Level: "all", Hours: 24}, now.Add(-24*time.Hour), false).Summary
+	if s.LogStartsAt == nil || !s.LogStartsAt.Equal(start.Truncate(time.Second)) {
+		t.Errorf("expected LogStartsAt %v, got %v", start, s.LogStartsAt)
+	}
+}
+
+func TestParseLogEntriesInheritsTimestamp(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+	content := "orphan line before any date\n" +
+		logLine("E", now, "first") +
+		"  continuation of first\n" +
+		"E [not a date] second\n"
+	entries := ParseLogEntries(content)
+	if len(entries) != 4 {
+		t.Fatalf("expected 4 entries, got %d", len(entries))
+	}
+	if !entries[0].Timestamp.IsZero() {
+		t.Errorf("a line before any date should have no timestamp")
+	}
+	for _, e := range entries[1:] {
+		if !e.Timestamp.Equal(now) {
+			t.Errorf("%q: expected inherited timestamp %v, got %v", e.Message, now, e.Timestamp)
+		}
+	}
+}
+
+func TestParseLogEntriesLongLine(t *testing.T) {
+	// Longer than the 1 MB line limit the parser used to have: the line after it must still be read.
+	now := time.Now().Truncate(time.Second)
+	content := logLine("D", now, strings.Repeat("x", 1<<20+1)) + logLine("E", now, "after the long line")
+	entries := ParseLogEntries(content)
+	if len(entries) != 2 || entries[1].Message != "after the long line" {
+		t.Fatalf("expected the long line and the one after it, got %d entries", len(entries))
+	}
+}
+
+func TestParseLogEntriesLevels(t *testing.T) {
+	now := time.Now()
+	want := map[string]string{"X": "error", "A": "error", "C": "error", "E": "error", "W": "warn", "N": "info", "I": "info", "D": "debug", "d": "debug"}
+	for code, level := range want {
+		e := ParseLogEntries(logLine(code, now, "msg"))
+		if len(e) != 1 || e[0].Level != level || e[0].Timestamp.IsZero() {
+			t.Errorf("%s: expected one %s entry with a timestamp, got %+v", code, level, e)
+		}
+	}
+}
+
+func withLogDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	old := logDirs
+	logDirs = []string{dir}
+	t.Cleanup(func() { logDirs = old })
+	return dir
+}
+
+func TestCLIGetLogsReadsRotatedLog(t *testing.T) {
+	dir := withLogDir(t)
+	now := time.Now()
+	rotated := logLine("E", now.Add(-10*time.Hour), "[Job 1] Stopped - Filter failed") +
+		logLine("E", now.Add(-30*time.Hour), "too old, but out of order on purpose")
+	current := logLine("E", now.Add(-time.Hour), "[Job 2] Stopped - Filter failed")
+	if err := os.WriteFile(filepath.Join(dir, "error_log.O"), []byte(rotated), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "error_log"), []byte(current), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	a := NewCLIAdapter()
+	res, err := a.GetLogs(LogQuery{Lines: 100, Level: "all", Hours: 24})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Summary.Errors != 2 {
+		t.Errorf("expected errors from both files within 24 h (2), got %d", res.Summary.Errors)
+	}
+
+	// A 2-hour window is covered by the current file alone.
+	res, err = a.GetLogs(LogQuery{Lines: 100, Level: "all", Hours: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Summary.Errors != 1 {
+		t.Errorf("expected 1 error in 2 h, got %d", res.Summary.Errors)
+	}
+}
+
+func TestCLIGetLogsNoRotatedLog(t *testing.T) {
+	dir := withLogDir(t)
+	start := time.Now().Add(-3 * time.Hour)
+	if err := os.WriteFile(filepath.Join(dir, "error_log"), []byte(logLine("W", start, "x")), 0644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := NewCLIAdapter().GetLogs(LogQuery{Lines: 100, Level: "all", Hours: 24})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Summary.Warnings != 1 || res.Summary.LogStartsAt == nil || res.Summary.Truncated {
+		t.Errorf("expected 1 warning, LogStartsAt set and not truncated, got %+v", res.Summary)
+	}
+}
+
+func TestCLIGetLogsNoLogFile(t *testing.T) {
+	withLogDir(t)
+	res, err := NewCLIAdapter().GetLogs(LogQuery{Lines: 100, Level: "all", Hours: 24})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Entries) != 0 || res.Summary.Errors != 0 {
+		t.Errorf("expected an empty response, got %+v", res)
+	}
+}
+
+func TestLogFileCacheRereadsChangedFile(t *testing.T) {
+	dir := withLogDir(t)
+	path := filepath.Join(dir, "error_log")
+	now := time.Now()
+	if err := os.WriteFile(path, []byte(logLine("E", now.Add(-time.Minute), "one")), 0644); err != nil {
+		t.Fatal(err)
+	}
+	a := NewCLIAdapter()
+	if res, _ := a.GetLogs(LogQuery{Lines: 100, Level: "all", Hours: 1}); res.Summary.Errors != 1 {
+		t.Fatalf("expected 1 error, got %d", res.Summary.Errors)
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.WriteString(logLine("E", now, "two"))
+	f.Close()
+	if res, _ := a.GetLogs(LogQuery{Lines: 100, Level: "all", Hours: 1}); res.Summary.Errors != 2 {
+		t.Errorf("expected the appended error to be counted, got %d", res.Summary.Errors)
+	}
+}
+
+func TestReadTailLogTruncates(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "log")
+	if err := os.WriteFile(path, []byte("0123456789"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	got, truncated, err := readTailLog(path, 4)
+	if err != nil || got != "6789" || !truncated {
+		t.Errorf("expected tail %q truncated, got %q %v %v", "6789", got, truncated, err)
+	}
+	got, truncated, _ = readTailLog(path, 100)
+	if got != "0123456789" || truncated {
+		t.Errorf("expected whole file, got %q truncated=%v", got, truncated)
+	}
+}
+
+// Search and cause filter every entry in the period before the line limit,
+// so an older match is found even when only the newest entry is listed.
+func TestBuildLogsResponseSearchAndCause(t *testing.T) {
+	now := time.Now()
+	var b strings.Builder
+	b.WriteString(logLine("E", now.Add(-20*time.Hour), "[Job 7] Stopped - Filter failed for ipp://localhost/printers/Accounts"))
+	for i := 0; i < 50; i++ {
+		b.WriteString(logLine("I", now.Add(-time.Hour), "routine"))
+	}
+	b.WriteString(logLine("E", now.Add(-time.Minute), "[Job 8] Stopped - Filter failed"))
+	entries := ParseLogEntries(b.String())
+	since := now.Add(-24 * time.Hour)
+	base := BuildLogsResponse(entries, LogQuery{Lines: 1, Level: "all", Hours: 24}, since, false)
+
+	for _, tc := range []struct {
+		name    string
+		q       LogQuery
+		matched int
+	}{
+		{"printer, any case", LogQuery{Search: "ACCOUNTS"}, 1},
+		{"job id", LogQuery{Search: "7"}, 1},
+		{"diagnosis title", LogQuery{Search: "filter"}, 2},
+		{"remedy text only", LogQuery{Search: strings.ToLower(entries[0].Diagnostic.Remedies[0][:12])}, 2},
+		{"cause", LogQuery{Cause: "filter_failed"}, 2},
+		{"cause and search", LogQuery{Cause: "filter_failed", Search: "job 8"}, 1},
+		{"cause with other level", LogQuery{Cause: "filter_failed", Level: "info"}, 0},
+		{"unknown cause", LogQuery{Cause: "nope"}, 0},
+		{"no match", LogQuery{Search: "zzz"}, 0},
+	} {
+		tc.q.Lines, tc.q.Hours = 1, 24
+		if tc.q.Level == "" {
+			tc.q.Level = "all"
+		}
+		res := BuildLogsResponse(entries, tc.q, since, false)
+		if res.Matched != tc.matched {
+			t.Errorf("%s: matched %d, want %d", tc.name, res.Matched, tc.matched)
+		}
+		if want := min(tc.matched, 1); len(res.Entries) != want {
+			t.Errorf("%s: listed %d, want %d", tc.name, len(res.Entries), want)
+		}
+		if res.Summary.Errors != base.Summary.Errors || len(res.Summary.Categories) != len(base.Summary.Categories) {
+			t.Errorf("%s: the summary must ignore the search, got %+v", tc.name, res.Summary)
+		}
+	}
+}
+
+func TestReadCupsdLogLevel(t *testing.T) {
+	dir := t.TempDir()
+	old := cupsdConfPaths
+	t.Cleanup(func() { cupsdConfPaths = old })
+
+	for _, tc := range []struct{ conf, want string }{
+		{"LogLevel info\nMaxLogSize 1m\n", "info"},
+		{"# LogLevel debug\nListen localhost:631\n", "warn"}, // cupsd's default
+		{"LogLevel DEBUG2\n", "debug2"},
+	} {
+		p := filepath.Join(dir, "cupsd.conf")
+		if err := os.WriteFile(p, []byte(tc.conf), 0644); err != nil {
+			t.Fatal(err)
+		}
+		cupsdConfPaths = []string{p}
+		if got := readCupsdLogLevel(); got != tc.want {
+			t.Errorf("%q: got %q, want %q", tc.conf, got, tc.want)
+		}
+	}
+
+	cupsdConfPaths = []string{filepath.Join(dir, "missing.conf")}
+	if got := readCupsdLogLevel(); got != "" {
+		t.Errorf("unreadable cupsd.conf: got %q, want empty", got)
+	}
+}

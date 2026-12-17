@@ -7,7 +7,6 @@ import {
   MoreVertical,
   Trash2,
   Copy,
-  Search,
   CheckCircle2,
   AlertTriangle,
   RefreshCw,
@@ -19,6 +18,13 @@ import {
 import type { Printer } from '../types/cups';
 import type { ConfigModalTab } from './PrinterConfigModal';
 import { formatAlert } from '../utils/format';
+import {
+  SearchField,
+  TableToolbar,
+  tableCardClass,
+  toolbarButtonClass,
+  toolbarPrimaryButtonClass,
+} from './Toolbar';
 
 interface PrinterTableProps {
   printers: Printer[];
@@ -282,48 +288,39 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Search & Filter Toolbar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-md">
-          <label htmlFor="printer-search-input" className="sr-only">
-            Search printer queues
-          </label>
-          <Search className="w-4 h-4 text-slate-500 dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
-          <input
-            id="printer-search-input"
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by queue name, driver, location, or URI..."
-            aria-label="Search printer queues"
-            className="w-full h-9 pl-9 pr-4 rounded-md text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-blue-600/40 focus:border-blue-600"
-          />
-        </div>
-
-        <div className="flex items-center space-x-2.5">
-          <button
-            type="button"
-            onClick={onOpenServerSettings}
-            className="inline-flex items-center h-9 px-3.5 rounded-md text-sm font-semibold bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
-            title="Configure CUPS daemon parameters (cupsctl)"
-          >
-            <span>CUPS Settings</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onAddPrinter}
-            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-md text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer whitespace-nowrap"
-            title="Create a new CUPS printer queue"
-          >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Add Printer Queue</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Main Table Container */}
-      <div className="bg-white dark:bg-slate-800 rounded-md border border-slate-200 dark:border-slate-700 overflow-hidden">
+      <div className={tableCardClass}>
+        <TableToolbar
+          search={
+            <SearchField
+              id="printer-search-input"
+              label="Search printer queues"
+              value={searchQuery}
+              onChange={setSearchQuery}
+              placeholder="Search queues, drivers, locations…"
+            />
+          }
+          actions={
+            <>
+              <button
+                type="button"
+                onClick={onOpenServerSettings}
+                className={toolbarButtonClass}
+                title="Configure CUPS daemon parameters (cupsctl)"
+              >
+                CUPS Settings
+              </button>
+              <button
+                type="button"
+                onClick={onAddPrinter}
+                className={toolbarPrimaryButtonClass}
+                title="Create a new CUPS printer queue"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                <span>Add Printer Queue</span>
+              </button>
+            </>
+          }
+        />
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>

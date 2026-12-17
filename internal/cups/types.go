@@ -40,6 +40,60 @@ type LogEntry struct {
 	Diagnostic *DiagnosticInfo `json:"diagnostic,omitempty"`
 }
 
+// LogCategory counts the log entries with one kind of diagnosed root cause.
+type LogCategory struct {
+	Code     string `json:"code"`
+	Title    string `json:"title"`
+	Severity string `json:"severity"` // "error" or "warning"
+	Count    int    `json:"count"`
+}
+
+// LogSummary counts errors, warnings and root causes over the whole period,
+// independent of the level filter and line limit of the listing.
+type LogSummary struct {
+	Total      int           `json:"total"` // every entry in the period
+	Errors     int           `json:"errors"`
+	Warnings   int           `json:"warnings"`
+	Info       int           `json:"info"`
+	Debug      int           `json:"debug"`
+	Categories []LogCategory `json:"categories"`
+	Hours      int           `json:"hours"`
+	Since      time.Time     `json:"since"`
+	// LogStartsAt is set when the oldest log entry is newer than Since: CUPS
+	// has rotated away anything older, so the counts cover less time.
+	LogStartsAt *time.Time `json:"log_starts_at,omitempty"`
+	// Truncated means the read limit was reached before Since, so the counts
+	// are a minimum.
+	Truncated bool `json:"truncated"`
+}
+
+// LogQuery selects which log entries the logs page lists. Only the listing is
+// filtered: the summary always counts the whole period.
+type LogQuery struct {
+	Lines int    // newest entries to list, 1 to 1000
+	Level string // "all", "error", "warn", "problems", "info" or "debug"
+	Hours int    // the period: entries from the last Hours hours
+	// Search, if set, keeps entries whose message, printer, job, or diagnosis
+	// contains it, ignoring case.
+	Search string
+	// Cause, if set, keeps entries diagnosed with this root-cause code.
+	Cause string
+}
+
+// LogsResponse is the logs page's data: the entries to list and the counts.
+type LogsResponse struct {
+	// Entries are the newest entries in the period that match the query,
+	// up to the line limit, oldest first.
+	Entries []LogEntry `json:"entries"`
+	// Matched is how many entries in the period match the query, so the page
+	// can say "newest 100 of 2,341".
+	Matched int        `json:"matched"`
+	Summary LogSummary `json:"summary"`
+	// LogLevel is cupsd's LogLevel ("warn", "info", "debug"...), which decides
+	// what reaches the log at all. Empty when cupsd.conf can't be read.
+	LogLevel string `json:"log_level,omitempty"`
+}
+
 // LaunchAgentStatus describes the state of the macOS LaunchAgent.
 type LaunchAgentStatus struct {
 	Supported    bool   `json:"supported"` // true on darwin
@@ -191,8 +245,16 @@ type PPDValidationResult struct {
 type ServerSettings struct {
 	SharePrinters  bool `json:"share_printers"`
 	RemotePrinters bool `json:"remote_printers"`
-	DebugLogging   bool `json:"debug_logging"`
+	// LogLevel is cupsd's LogLevel, such as "warn", "info" or "debug". When
+	// reading, empty means it couldn't be found out. When updating, empty
+	// leaves it unchanged, so applying other settings never resets it.
+	LogLevel string `json:"log_level,omitempty"`
 }
+
+// SettableLogLevels are the LogLevel values this app offers: "warn" (the
+// CUPS default: errors and warnings), "info" (adds routine activity) and
+// "debug" (everything).
+var SettableLogLevels = []string{"warn", "info", "debug"}
 
 // Adapter defines the interface for interacting with CUPS.
 type Adapter interface {
@@ -224,7 +286,9 @@ type Adapter interface {
 	SetPrinterOptions(name string, options map[string]string) error
 	GetPrinterAudit(name string) (*ArchAuditResult, error)
 	GetFleetAudit() (*FleetAuditSummary, error)
-	GetLogs(lines int, level string) ([]LogEntry, error)
+	// GetLogs lists the newest entries matching q from the last q.Hours of
+	// the CUPS error log, and counts problems over that whole period.
+	GetLogs(q LogQuery) (*LogsResponse, error)
 	GetLaunchAgentStatus() (*LaunchAgentStatus, error)
 	ManageLaunchAgent(action string) error
 

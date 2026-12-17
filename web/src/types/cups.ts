@@ -33,6 +33,40 @@ export interface LogEntry {
   diagnostic?: DiagnosticInfo;
 }
 
+export interface LogCategory {
+  code: string;
+  title: string;
+  severity: 'error' | 'warning';
+  count: number;
+}
+
+/** Counts over the whole period, whatever the level tab or line limit. */
+export interface LogSummary {
+  /** Every entry in the period, at any level. */
+  total: number;
+  errors: number;
+  warnings: number;
+  info: number;
+  debug: number;
+  categories: LogCategory[];
+  hours: number;
+  since: string;
+  /** Set when the log starts after `since`: CUPS discarded anything older. */
+  log_starts_at?: string;
+  /** The read limit was reached before `since`, so the counts are a minimum. */
+  truncated: boolean;
+}
+
+export interface LogsResponse {
+  /** Newest entries in the period matching the level, up to the line limit. */
+  entries: LogEntry[];
+  /** How many entries in the period match the level. */
+  matched: number;
+  summary: LogSummary;
+  /** cupsd's LogLevel, which decides what reaches the log. Missing if unknown. */
+  log_level?: string;
+}
+
 export interface LaunchAgentStatus {
   supported: boolean;
   installed: boolean;
@@ -221,6 +255,10 @@ export interface PPDValidationResult {
 export interface ServerSettings {
   share_printers: boolean;
   remote_printers: boolean;
-  debug_logging: boolean;
+  /**
+   * cupsd's LogLevel ("warn", "info", "debug"...). Missing when unknown.
+   * Leave it out of an update to keep the current level.
+   */
+  log_level?: string;
 }
 

@@ -6,9 +6,12 @@ import (
 	"github.com/PaperCutSoftware/cups-web-interface/internal/cups"
 	"io"
 	"net/http"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 func (s *Server) handleSystemStatus(w http.ResponseWriter, r *http.Request) {
@@ -569,6 +572,10 @@ func (s *Server) handleSetServerSettings(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
+	if settings.LogLevel != "" && !slices.Contains(cups.SettableLogLevels, settings.LogLevel) {
+		writeError(w, http.StatusBadRequest, "log_level must be one of: "+strings.Join(cups.SettableLogLevels, ", "))
+		return
+	}
 
 	if err := s.adapter.SetServerSettings(settings); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -596,17 +603,54 @@ func (s *Server) handleGetSystemLogs(w http.ResponseWriter, r *http.Request) {
 	if level == "" {
 		level = "all"
 	}
+	// hours is the period the logs page shows and counts over, chosen on the
+	// page. CUPS keeps only two log files, so more than 30 days rarely helps.
+	hours := defaultLogHours
+	if hStr := r.URL.Query().Get("hours"); hStr != "" {
+		parsed, err := strconv.Atoi(hStr)
+		if err != nil || parsed < 1 || parsed > maxLogHours {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("hours must be a whole number from 1 to %d", maxLogHours))
+			return
+		}
+		hours = parsed
+	}
 
-	logs, err := s.adapter.GetLogs(lines, level)
+	// q searches every entry in the period, not only the ones listed, and
+	// cause keeps one diagnosed root cause (the page's cause chips).
+	search := r.URL.Query().Get("q")
+	// Characters, not bytes, as the page's search box counts them.
+	if utf8.RuneCountInString(search) > maxLogSearchLen {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("search text must be at most %d characters", maxLogSearchLen))
+		return
+	}
+	cause := r.URL.Query().Get("cause")
+	if cause != "" && !logCauseCode.MatchString(cause) {
+		writeError(w, http.StatusBadRequest, "invalid cause")
+		return
+	}
+
+	logs, err := s.adapter.GetLogs(cups.LogQuery{
+		Lines:  lines,
+		Level:  level,
+		Hours:  hours,
+		Search: search,
+		Cause:  cause,
+	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if logs == nil {
-		logs = []cups.LogEntry{}
-	}
 	writeJSON(w, http.StatusOK, logs)
 }
+
+const (
+	defaultLogHours = 24
+	maxLogHours     = 30 * 24
+	maxLogSearchLen = 200
+)
+
+// logCauseCode is the form of a diagnostic code, such as "filter_failed".
+var logCauseCode = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
 
 func (s *Server) handleGetLaunchAgent(w http.ResponseWriter, r *http.Request) {
 	status, err := s.adapter.GetLaunchAgentStatus()

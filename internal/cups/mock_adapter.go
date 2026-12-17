@@ -39,7 +39,7 @@ func NewMockAdapter() *MockAdapter {
 		settings: ServerSettings{
 			SharePrinters:  false,
 			RemotePrinters: false,
-			DebugLogging:   false,
+			LogLevel:       "warn",
 		},
 		logs: []LogEntry{
 			{
@@ -1337,27 +1337,22 @@ func (m *MockAdapter) GetServerSettings() (*ServerSettings, error) {
 func (m *MockAdapter) SetServerSettings(settings ServerSettings) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if settings.LogLevel == "" {
+		settings.LogLevel = m.settings.LogLevel
+	}
 	m.settings = settings
 	return nil
 }
 
-// GetLogs returns simulated log entries filtered by level.
-func (m *MockAdapter) GetLogs(lines int, level string) ([]LogEntry, error) {
+// GetLogs returns simulated log entries from the last q.Hours hours that match q.
+func (m *MockAdapter) GetLogs(q LogQuery) (*LogsResponse, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
-	var filtered []LogEntry
-	for _, entry := range m.logs {
-		if matchesLevel(entry.Level, level) {
-			filtered = append(filtered, entry)
-		}
-	}
-
-	if lines > 0 && len(filtered) > lines {
-		filtered = filtered[len(filtered)-lines:]
-	}
-
-	return filtered, nil
+	since := time.Now().Add(-time.Duration(q.Hours) * time.Hour)
+	res := BuildLogsResponse(m.logs, q, since, false)
+	res.LogLevel = m.settings.LogLevel
+	return res, nil
 }
 
 // GetLaunchAgentStatus returns simulated macOS LaunchAgent status.
