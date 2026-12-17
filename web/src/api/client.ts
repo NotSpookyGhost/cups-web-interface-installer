@@ -383,13 +383,17 @@ export const api = {
     return handleResponse<LaunchAgentStatus>(res);
   },
 
-  async manageLaunchAgent(action: 'install' | 'uninstall'): Promise<{ status: string; message: string }> {
+  /**
+   * Turns starting this web interface at login on or off. Nothing is started
+   * or stopped now; the change takes effect at the next login.
+   */
+  async setStartAtLogin(enabled: boolean): Promise<{ status: string; start_at_login: boolean }> {
     const res = await apiFetch(`${API_BASE}/system/launchagent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action }),
+      body: JSON.stringify({ start_at_login: enabled }),
     });
-    return handleResponse<{ status: string; message: string }>(res);
+    return handleResponse<{ status: string; start_at_login: boolean }>(res);
   },
 
   subscribeEvents(onEvent: (event: { type: string; action?: string; target?: string }) => void): () => void {

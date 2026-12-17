@@ -290,7 +290,9 @@ type Adapter interface {
 	// the CUPS error log, and counts problems over that whole period.
 	GetLogs(q LogQuery) (*LogsResponse, error)
 	GetLaunchAgentStatus() (*LaunchAgentStatus, error)
-	ManageLaunchAgent(action string) error
+	// SetStartAtLogin turns starting this web interface at login on or off,
+	// without starting or stopping the instance that is running now.
+	SetStartAtLogin(enabled bool) error
 
 	// Manually set installable options (accessories).
 	GetAccessories(name string) (*AccessoryReport, error)

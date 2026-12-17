@@ -44,7 +44,7 @@ Running the install command is all you need. It sets up cups-webui as a backgrou
 
 The install command copies the binary to `~/Library/Application Support/cups-webui/` and starts the service straight away. Open `http://127.0.0.1:6310` in your browser and bookmark it (or the port you chose with `-port`).
 
-**Enable Auto-Start** under **CUPS Settings** in the web interface does the same thing, so use whichever is easier. It uses the port that instance is running on. Running `./bin/cups-webui -open` on its own (step 1) does not start it at login.
+**Start when you log in** under **CUPS Settings** does the same from your next login, without starting or stopping anything now. Running `./bin/cups-webui -open` on its own (step 1) does not start it at login.
 
 The service starts when you log in, not when the Mac boots, and only for your user account.
 

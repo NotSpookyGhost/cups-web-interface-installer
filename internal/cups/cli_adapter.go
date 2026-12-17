@@ -1302,22 +1302,17 @@ func (a *CLIAdapter) GetLaunchAgentStatus() (*LaunchAgentStatus, error) {
 	}, nil
 }
 
-// ManageLaunchAgent handles install or uninstall operations for the LaunchAgent.
-func (a *CLIAdapter) ManageLaunchAgent(action string) error {
+// SetStartAtLogin writes or deletes the LaunchAgent that starts this web
+// interface at login. Nothing is started or stopped now: the instance serving
+// the request keeps running, and a new login entry takes effect at next login.
+func (a *CLIAdapter) SetStartAtLogin(enabled bool) error {
 	binPath, err := os.Executable()
 	if err != nil {
 		binPath = os.Args[0]
 	}
-	switch strings.ToLower(action) {
-	case "install":
-		port := a.ListenPort
-		if port == 0 {
-			port = 6310
-		}
-		return macos.Install(binPath, port, "127.0.0.1")
-	case "uninstall":
-		return macos.Uninstall()
-	default:
-		return fmt.Errorf("unknown LaunchAgent action: %q (expected 'install' or 'uninstall')", action)
+	port := a.ListenPort
+	if port == 0 {
+		port = 6310
 	}
+	return macos.SetStartAtLogin(binPath, port, "127.0.0.1", enabled)
 }

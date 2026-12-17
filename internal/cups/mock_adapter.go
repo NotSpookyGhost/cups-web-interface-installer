@@ -1375,19 +1375,10 @@ func (m *MockAdapter) GetLaunchAgentStatus() (*LaunchAgentStatus, error) {
 	}, nil
 }
 
-// ManageLaunchAgent handles simulated install/uninstall of LaunchAgent.
-func (m *MockAdapter) ManageLaunchAgent(action string) error {
+// SetStartAtLogin simulates turning starting at login on or off.
+func (m *MockAdapter) SetStartAtLogin(enabled bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-
-	switch strings.ToLower(action) {
-	case "install":
-		m.launchAgentInstalled = true
-		return nil
-	case "uninstall":
-		m.launchAgentInstalled = false
-		return nil
-	default:
-		return fmt.Errorf("unknown action: %q", action)
-	}
+	m.launchAgentInstalled = enabled
+	return nil
 }
