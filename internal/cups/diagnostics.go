@@ -1,6 +1,7 @@
 package cups
 
 import (
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -266,7 +267,7 @@ var (
 	// CUPS prefixes each error_log line with a one-letter level:
 	// X emerg, A alert, C crit, E error, W warn, N notice, I info, D debug, d debug2.
 	logLineRegex   = regexp.MustCompile(`^([XACEWNIDd])\s+\[([^\]]+)\]\s+(.*)$`)
-	printerInURL   = regexp.MustCompile(`printers/([A-Za-z0-9_.-]+)`)
+	printerInURL   = regexp.MustCompile(`/printers/(\S+)`)
 	jobInMsg       = regexp.MustCompile(`\[Job\s+(\d+)\]`)
 	cupsDateFormat = "02/Jan/2006:15:04:05 -0700"
 	// The one job line that names the queue: [Job 82] Queued on "Office" by "ann".
@@ -335,11 +336,7 @@ func ParseLogEntries(content string) []LogEntry {
 			lastTS = ts
 		}
 
-		// Extract printer name if mentioned
-		var printer string
-		if pMatch := printerInURL.FindStringSubmatch(msg); len(pMatch) >= 2 {
-			printer = pMatch[1]
-		}
+		printer := printerFromMessage(msg)
 
 		// Extract job ID if mentioned
 		var jobID string
@@ -371,6 +368,34 @@ var (
 	// hold brackets, as in ".../printers/Office%20(Mobility))".
 	printerPathInMsg = regexp.MustCompile(`/printers/\S+`)
 )
+
+// printerFromMessage returns the queue named by the first CUPS address in
+// msg, such as "(ipp://localhost:631/printers/Office%20(Mobility))", or "".
+// Queue names can hold brackets, spaces and other characters, which the
+// address percent-encodes, so the name runs to the next space and is decoded;
+// a closing bracket that only wraps the address is dropped.
+func printerFromMessage(msg string) string {
+	m := printerInURL.FindStringSubmatch(msg)
+	if m == nil {
+		return ""
+	}
+	name := m[1]
+	if i := strings.IndexAny(name, "/?#"); i >= 0 {
+		name = name[:i]
+	}
+	name = strings.TrimRight(name, `.,;:'"`)
+	if strings.HasSuffix(name, ")") && strings.Count(name, ")") > strings.Count(name, "(") {
+		name = strings.TrimSuffix(name, ")")
+	}
+	name = strings.TrimSuffix(name, ".ppd") // a queue's PPD, as in "GET /printers/Office.ppd"
+	if decoded, err := url.PathUnescape(name); err == nil {
+		name = decoded
+	}
+	if !IsValidPrinterName(name) {
+		return ""
+	}
+	return name
+}
 
 // logRepeatKey is what repeats of an entry share: its level, job and message,
 // without the parts that change on every repeat (the connection number and
@@ -585,9 +610,6 @@ func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncate
 			rows = rows[len(rows)-maxLines:]
 		}
 		res.Rows = rows
-		if res.Rows == nil {
-			res.Rows = []LogRow{}
-		}
 		return res
 	}
 	list := matched

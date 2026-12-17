@@ -100,7 +100,8 @@ The dialog fills in the original's address. Leave it to make a second queue for 
 The **Logs & Diagnostics** tab reads CUPS's error log (`/var/log/cups/error_log`).
 
 - **Period:** choose from the last hour to the last 30 days (24 hours by default). The error, warning and root-cause counts cover the whole period, whichever level tab is open.
-- **Search and root causes** look through the whole period. The newest matches are listed first, up to 1,000.
+- **Search and root causes** look through the whole period. The newest matches are listed first; a line that repeats shows once, with a count.
+- **View Logs** on a printer, or **Logs** on a job, opens the tab narrowed to it. **Download** saves the matching lines with the CUPS and macOS versions, ready to send to someone.
 - **CUPS log level** decides what CUPS records: Errors and warnings (the CUPS default), Info or Debug. **Change** opens it in CUPS Settings.
 
 CUPS keeps only the current log and the previous one (`error_log.O`), about 1 MB each by default. If they don't reach back as far as the chosen period, the page shows where the log starts.
@@ -152,7 +153,7 @@ make test
 
 ## Architecture
 
-- **Backend (`cmd/cups-webui/main.go`, `internal/api/`, `internal/cups/`)**: Pure Go, standard library only, using `net/http` and the native CUPS command-line tools (`lpstat`, `lpadmin`, `lpoptions`, `cancel`, `cupsctl`, `cupsdisable`, `cupsenable`, `cupsaccept`, `cupsreject`, `ipptool`). The tools are run with a fixed English locale, because the app reads the text they print and they would otherwise print it in the Mac's system language.
+- **Backend (`cmd/cups-webui/main.go`, `internal/api/`, `internal/cups/`)**: Pure Go, standard library only, using `net/http` and the native CUPS command-line tools (`lpstat`, `lpadmin`, `lpoptions`, `cancel`, `cupsctl`, `cupsdisable`, `cupsenable`, `cupsaccept`, `cupsreject`, `ipptool`), plus `sw_vers` for the macOS version. The tools are run with a fixed English locale, because the app reads the text they print and they would otherwise print it in the Mac's system language.
 - **Frontend (`web/`)**: React 19 + TypeScript + Tailwind CSS v4 SPA, compiled directly into `internal/web/dist` and embedded into the Go binary with `go:embed`.
 - **Packaging**: Single executable (`./bin/cups-webui`) with zero runtime dependencies.
 

@@ -36,7 +36,7 @@ Include the affected version or commit, steps to reproduce, and the impact you o
 
 ## 3. Subprocess Execution & Command Sanitization
 
-`cups-webui` acts as a management proxy over CUPS command-line utilities (`lpadmin`, `lpstat`, `lpoptions`, `cancel`, `cupsctl`, `cupsenable`, `cupsdisable`, `cupsaccept`, `cupsreject`, `ipptool`). All subprocess invocations adhere to strict security boundaries:
+`cups-webui` acts as a management proxy over CUPS command-line utilities (`lpadmin`, `lpstat`, `lpoptions`, `cancel`, `cupsctl`, `cupsenable`, `cupsdisable`, `cupsaccept`, `cupsreject`, `ipptool`), and `sw_vers` for the macOS version. All subprocess invocations adhere to strict security boundaries:
 
 * **No Shell Interpolation:** All commands execute via discrete `argv` arrays directly through `os/exec` (never through `/bin/sh` or a shell interpreter).
 * **Strict Parameter Whitelisting:**

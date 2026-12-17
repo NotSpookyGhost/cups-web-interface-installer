@@ -51,6 +51,9 @@ type CLIAdapter struct {
 	dupMu sync.Mutex // one duplicate at a time, so two can't race for a name
 
 	logCache logFileCache // parsed error_log files, reused while unchanged
+
+	osMu      sync.Mutex
+	osVersion string // the macOS version, read once it can be
 }
 
 // NewCLIAdapter creates a new CLI-based CUPS adapter.
@@ -438,6 +441,24 @@ func (a *CLIAdapter) SetDefaultPrinter(name string) error {
 	return nil
 }
 
+// macOSVersion returns the macOS version, such as "15.2", for the logs
+// export's header, or "" elsewhere. The status is polled every few seconds and
+// the version can't change while the server runs, so sw_vers runs until it
+// first succeeds, not on every poll.
+func (a *CLIAdapter) macOSVersion(ctx context.Context) string {
+	if runtime.GOOS != "darwin" {
+		return ""
+	}
+	a.osMu.Lock()
+	defer a.osMu.Unlock()
+	if a.osVersion == "" {
+		if out, err := a.runCommand(ctx, "sw_vers", "-productVersion"); err == nil {
+			a.osVersion = strings.TrimSpace(out)
+		}
+	}
+	return a.osVersion
+}
+
 // GetSystemStatus retrieves current CUPS daemon status and version.
 func (a *CLIAdapter) GetSystemStatus() (*SystemStatus, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), a.timeout)
@@ -461,12 +482,7 @@ func (a *CLIAdapter) GetSystemStatus() (*SystemStatus, error) {
 		status.CUPSVersion = "2.x (Standard CUPS)"
 	}
 
-	// The macOS version, for the logs export's header.
-	if runtime.GOOS == "darwin" {
-		if out, err := a.runCommand(ctx, "sw_vers", "-productVersion"); err == nil {
-			status.OSVersion = strings.TrimSpace(out)
-		}
-	}
+	status.OSVersion = a.macOSVersion(ctx)
 
 	// Check cupsctl
 	ctlOut, err := a.runCommand(ctx, "cupsctl")

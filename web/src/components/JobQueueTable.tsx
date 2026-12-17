@@ -209,6 +209,7 @@ export const JobQueueTable: React.FC<JobQueueTableProps> = ({
                       <button
                         type="button"
                         onClick={() => onViewLogs(job)}
+                        aria-label={`Logs for job #${job.id}`}
                         className="inline-flex items-center justify-center h-8 px-3 rounded-md text-[13px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition-colors cursor-pointer"
                         title={`Show what CUPS logged for job #${job.id}`}
                       >

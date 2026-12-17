@@ -70,6 +70,9 @@ interface LogsViewerProps {
   minPeriodHours?: number;
 }
 
+// The level tabs' names, also used in the download's header.
+const LEVEL_LABELS: Record<string, string> = { all: 'All', error: 'Errors', warn: 'Warnings', info: 'Info' };
+
 // Levels at which CUPS doesn't write info entries.
 const QUIET_LOG_LEVELS = ['none', 'emerg', 'alert', 'crit', 'error', 'warn'];
 
@@ -214,7 +217,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
       const scope = {
         printer: printerFilter,
         job: jobFilter,
-        level: levelFilter === 'all' ? '' : (levelTabs.find((t) => t.key === levelFilter)?.label ?? levelFilter),
+        level: levelFilter === 'all' ? '' : (LEVEL_LABELS[levelFilter] ?? levelFilter),
         search: appliedSearch,
         cause: data.summary.categories.find((c) => c.code === causeFilter)?.title ?? causeFilter,
       };
@@ -278,10 +281,10 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
   };
 
   const levelTabs: SegmentOption<string>[] = [
-    { key: 'all', label: 'All', count: stats.total, tone: 'neutral' },
-    { key: 'error', label: 'Errors', count: stats.errors, tone: 'error' },
-    { key: 'warn', label: 'Warnings', count: stats.warnings, tone: 'warning' },
-    { key: 'info', label: 'Info', count: stats.info, tone: 'info' },
+    { key: 'all', label: LEVEL_LABELS.all, count: stats.total, tone: 'neutral' },
+    { key: 'error', label: LEVEL_LABELS.error, count: stats.errors, tone: 'error' },
+    { key: 'warn', label: LEVEL_LABELS.warn, count: stats.warnings, tone: 'warning' },
+    { key: 'info', label: LEVEL_LABELS.info, count: stats.info, tone: 'info' },
   ];
 
   return (

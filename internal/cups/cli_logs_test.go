@@ -369,7 +369,7 @@ func TestGroupRepeats(t *testing.T) {
 	log := logLine("E", at(0), notPossible(182, "Office")) +
 		logLine("E", at(1), notPossible(186, "Lab")) +
 		// A bracket in the queue name doesn't end the address early.
-		logLine("E", at(2), notPossible(190, "Test%20(Mobility)")) +
+		logLine("E", at(2), notPossible(190, "Test%5B1%5D(Mobility)")) +
 		logLine("E", at(3), notPossible(194, "Office")) +
 		logLine("I", at(4), "Saving job.cache...") +
 		logLine("E", at(5), "[Job 7] The printer is not responding.") +
@@ -388,10 +388,9 @@ func TestGroupRepeats(t *testing.T) {
 	if !strings.Contains(burst.Entry.Message, "[Client 194]") || !strings.Contains(burst.FirstRawDate, at(0).Format("15:04:05")) {
 		t.Errorf("burst row: newest %q, first %q; want the 194 request and the first time", burst.Entry.Message, burst.FirstRawDate)
 	}
-	// The address regex cuts "Test%20(Mobility)" at "Test%20", as the printer
-	// field records it; each queue is listed once, in the order of the run.
-	if burst.PrinterCount != 3 || strings.Join(burst.Printers, ",") != "Office,Lab,Test" {
-		t.Errorf("burst printers = %v (%d), want Office,Lab,Test (3)", burst.Printers, burst.PrinterCount)
+	// Each queue is listed once, in the order of the run, with its full name.
+	if burst.PrinterCount != 3 || strings.Join(burst.Printers, ",") != "Office,Lab,Test[1](Mobility)" {
+		t.Errorf("burst printers = %v (%d), want Office,Lab,Test[1](Mobility) (3)", burst.Printers, burst.PrinterCount)
 	}
 }
 
@@ -434,5 +433,25 @@ func TestBuildLogsResponseGroupedLimitsRows(t *testing.T) {
 	errs := BuildLogsResponse(entries, LogQuery{Lines: 100, Level: "error", Hours: 24, Group: true}, since, false)
 	if errs.MatchedRows != 2 || errs.Rows[0].Entry.Message != "Older error" {
 		t.Errorf("errors: %d rows, first %q; want 2 rows from the older error", errs.MatchedRows, errs.Rows[0].Entry.Message)
+	}
+}
+
+func TestPrinterFromMessage(t *testing.T) {
+	for _, tc := range []struct{ msg, want string }{
+		{"Returning IPP client-error-not-possible for CUPS-Add-Modify-Printer (ipp://localhost:631/printers/Office) from localhost.", "Office"},
+		{"for CUPS-Add-Modify-Printer (ipp://localhost:631/printers/TestPrinter_%5Bhome%5D(Mobility)) from localhost.", "TestPrinter_[home](Mobility)"},
+		// CUPS queue names can't hold a space, so this address names no queue.
+		{"for CUPS-Add-Modify-Printer (ipp://localhost:631/printers/TestPrinter_%5Bhome%5D%20(Mobility)) from localhost.", ""},
+		{"(ipp://localhost:631/printers/192.168.1.65_[Willems_MacBook_Pro_4.local](Mobility)) from localhost.", "192.168.1.65_[Willems_MacBook_Pro_4.local](Mobility)"},
+		{"(ipp://localhost:631/printers/%E3%81%93%E3%82%93%E3%81%AB%E3%81%A1%E3%81%AF) from localhost.", "こんにちは"},
+		{"[Job 7] Stopped - Filter failed for ipp://localhost/printers/Named", "Named"},
+		{`"GET /printers/Office.ppd HTTP/1.1"`, "Office"},
+		{"Saving /etc/cups/printers.conf...", ""},
+		{"/Library/Printers/Canon/filter/rastertoiradv crashed", ""},
+		{"(ipp://localhost:631/printers/-flag) from localhost.", ""}, // not a valid queue name
+	} {
+		if got := printerFromMessage(tc.msg); got != tc.want {
+			t.Errorf("printerFromMessage(%.50q) = %q, want %q", tc.msg, got, tc.want)
+		}
 	}
 }
