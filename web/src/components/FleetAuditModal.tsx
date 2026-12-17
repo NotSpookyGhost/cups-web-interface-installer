@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import type { FleetAuditSummary, Printer } from '../types/cups';
 import { api } from '../api/client';
-import { useModalDialog } from '../utils/useModalDialog';
+import { DialogShell } from './DialogShell';
 
 interface FleetAuditModalProps {
   printers: Printer[];
@@ -27,7 +27,6 @@ export const FleetAuditModal: React.FC<FleetAuditModalProps> = ({
   const [summary, setSummary] = useState<FleetAuditSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const titleId = useId();
-  const dialogRef = useModalDialog(isOpen, onClose);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -39,18 +38,16 @@ export const FleetAuditModal: React.FC<FleetAuditModalProps> = ({
       .finally(() => setLoading(false));
   }, [isOpen]);
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-xl w-full max-h-[85vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150 focus:outline-none"
-      >
+    <DialogShell
+      open={isOpen}
+      onClose={onClose}
+      variant="modal"
+      labelledBy={titleId}
+      layerClassName="flex items-center justify-center p-4"
+      backdropClassName="bg-slate-900/60 backdrop-blur-xs"
+      panelClassName="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-xl w-full max-h-[85vh] flex flex-col overflow-hidden"
+    >
         
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
@@ -216,7 +213,6 @@ export const FleetAuditModal: React.FC<FleetAuditModalProps> = ({
           </button>
         </div>
 
-      </div>
-    </div>
+    </DialogShell>
   );
 };
