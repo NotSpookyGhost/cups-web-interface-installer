@@ -769,13 +769,13 @@ func TestLaunchAgentEndpoints(t *testing.T) {
 		t.Errorf("expected launchagent initially not installed in mock mode")
 	}
 
-	// 2. POST install
-	reqInstall := newTestReq(srv, "POST", "/api/v1/system/launchagent", strings.NewReader(`{"action":"install"}`))
+	// 2. POST start_at_login: true
+	reqInstall := newTestReq(srv, "POST", "/api/v1/system/launchagent", strings.NewReader(`{"start_at_login":true}`))
 	reqInstall.Header.Set("Content-Type", "application/json")
 	wInstall := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(wInstall, reqInstall)
 	if wInstall.Code != http.StatusOK {
-		t.Fatalf("expected 200 installing launchagent, got %d", wInstall.Code)
+		t.Fatalf("expected 200 turning on start at login, got %d", wInstall.Code)
 	}
 
 	// 3. GET status again to verify installed
@@ -784,16 +784,16 @@ func TestLaunchAgentEndpoints(t *testing.T) {
 	var status2 cups.LaunchAgentStatus
 	_ = json.Unmarshal(wGet2.Body.Bytes(), &status2)
 	if !status2.Installed {
-		t.Errorf("expected launchagent installed after POST install")
+		t.Errorf("expected start at login on after POST start_at_login: true")
 	}
 
-	// 4. POST uninstall
-	reqUninstall := newTestReq(srv, "POST", "/api/v1/system/launchagent", strings.NewReader(`{"action":"uninstall"}`))
+	// 4. POST start_at_login: false
+	reqUninstall := newTestReq(srv, "POST", "/api/v1/system/launchagent", strings.NewReader(`{"start_at_login":false}`))
 	reqUninstall.Header.Set("Content-Type", "application/json")
 	wUninstall := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(wUninstall, reqUninstall)
 	if wUninstall.Code != http.StatusOK {
-		t.Fatalf("expected 200 uninstalling launchagent, got %d", wUninstall.Code)
+		t.Fatalf("expected 200 turning off start at login, got %d", wUninstall.Code)
 	}
 
 	// 5. GET status again to verify uninstalled
@@ -802,7 +802,43 @@ func TestLaunchAgentEndpoints(t *testing.T) {
 	var status3 cups.LaunchAgentStatus
 	_ = json.Unmarshal(wGet3.Body.Bytes(), &status3)
 	if status3.Installed {
-		t.Errorf("expected launchagent not installed after POST uninstall")
+		t.Errorf("expected start at login off after POST start_at_login: false")
+	}
+
+	// The old install/uninstall actions, and a missing value, are refused.
+	for _, body := range []string{`{"action":"install"}`, `{"action":"uninstall"}`, `{}`, `{"start_at_login":"yes"}`} {
+		req := newTestReq(srv, "POST", "/api/v1/system/launchagent", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("%s: expected 400, got %d", body, w.Code)
+		}
+	}
+}
+
+// unsupportedLaunchAgent is the mock adapter on a system without LaunchAgents,
+// such as Linux.
+type unsupportedLaunchAgent struct{ *cups.MockAdapter }
+
+func (unsupportedLaunchAgent) GetLaunchAgentStatus() (*cups.LaunchAgentStatus, error) {
+	return &cups.LaunchAgentStatus{Supported: false}, nil
+}
+
+func TestStartAtLoginUnsupported(t *testing.T) {
+	adapter := unsupportedLaunchAgent{cups.NewMockAdapter()}
+	srv := NewServer(adapter, nil, testSecretToken)
+	srv.peerIsSameUser = func(*http.Request) bool { return true }
+
+	req := newTestReq(srv, "POST", "/api/v1/system/launchagent", strings.NewReader(`{"start_at_login":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 where starting at login is unsupported, got %d", w.Code)
+	}
+	if status, _ := adapter.MockAdapter.GetLaunchAgentStatus(); status.Installed {
+		t.Errorf("start at login should not have been turned on")
 	}
 }
 

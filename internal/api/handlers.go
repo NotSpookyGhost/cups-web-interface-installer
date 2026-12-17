@@ -661,23 +661,37 @@ func (s *Server) handleGetLaunchAgent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, status)
 }
 
-func (s *Server) handleManageLaunchAgent(w http.ResponseWriter, r *http.Request) {
+// handleSetStartAtLogin turns starting this web interface at login on or
+// off. It doesn't start or stop anything now, so the page making the request
+// keeps working.
+func (s *Server) handleSetStartAtLogin(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Action string `json:"action"` // "install" or "uninstall"
+		StartAtLogin *bool `json:"start_at_login"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.StartAtLogin == nil {
+		writeError(w, http.StatusBadRequest, `request body must be {"start_at_login": true} or {"start_at_login": false}`)
 		return
 	}
 
-	if err := s.adapter.ManageLaunchAgent(body.Action); err != nil {
+	status, err := s.adapter.GetLaunchAgentStatus()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if !status.Supported {
+		writeError(w, http.StatusBadRequest, "starting at login is only supported on macOS")
+		return
+	}
+
+	if err := s.adapter.SetStartAtLogin(*body.StartAtLogin); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	s.events.Broadcast(SSEEvent{Type: "launchagent", Action: body.Action})
-	writeJSON(w, http.StatusOK, map[string]string{
-		"status":  "ok",
-		"message": fmt.Sprintf("LaunchAgent %s action completed successfully", body.Action),
-	})
+	action := "disable"
+	if *body.StartAtLogin {
+		action = "enable"
+	}
+	s.events.Broadcast(SSEEvent{Type: "launchagent", Action: action})
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "start_at_login": *body.StartAtLogin})
 }

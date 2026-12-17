@@ -552,7 +552,7 @@ export function App() {
           focusSetting={serverSettingsFocus}
           onClose={() => setIsServerSettingsOpen(false)}
           onSuccess={() => {
-            showToast('CUPS server daemon settings applied successfully');
+            showToast('Settings applied');
             fetchData(false);
           }}
         />
