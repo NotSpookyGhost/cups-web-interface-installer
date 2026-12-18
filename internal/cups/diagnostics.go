@@ -423,6 +423,10 @@ func logPatternKey(e LogEntry) string {
 // maxRowPrinters is the most queue names a row lists; PrinterCount has the rest.
 const maxRowPrinters = 20
 
+// burstGap is the quiet time after which a repeat counts as coming back: it
+// starts a new run, and with byKind a new burst.
+const burstGap = 5 * time.Minute
+
 // groupRepeats folds runs of entries with the same repeat key into rows.
 // entries and rows are oldest first.
 func groupRepeats(entries []LogEntry) []LogRow {
@@ -436,7 +440,8 @@ func groupEntries(entries []LogEntry, byKind bool) []LogRow {
 	var rows []LogRow
 	var lastKey string
 	rowOf := map[string]int{}         // byKind: the row of each kind
-	seen := map[int]map[string]bool{} // the printers and jobs of each row
+	seen := map[int]map[string]bool{} // the printers, jobs and clients of each row
+	clients := map[int]int{}          // how many connections each row's entries name
 	starts := map[string]int{}        // runs so far per key and first time, for IDs
 	for i, e := range entries {
 		var key string
@@ -450,6 +455,11 @@ func groupEntries(entries []LogEntry, byKind bool) []LogRow {
 		ri, ok := rowOf[key]
 		if !byKind {
 			ri, ok = len(rows)-1, len(rows) > 0 && key == lastKey
+		}
+		// A repeat after a quiet spell came back: a new run, or a new burst.
+		cameBack := ok && e.Timestamp.Sub(rows[ri].Entry.Timestamp) > burstGap
+		if cameBack && !byKind {
+			ok = false
 		}
 		if !ok {
 			// The ID names the row by its message, and a run also by its
@@ -467,7 +477,7 @@ func groupEntries(entries []LogEntry, byKind bool) []LogRow {
 			seen[ri] = map[string]bool{}
 		}
 		r := &rows[ri]
-		if byKind && key != lastKey {
+		if byKind && (r.Count == 0 || cameBack) {
 			r.Bursts++
 		}
 		lastKey = key
@@ -483,8 +493,13 @@ func groupEntries(entries []LogEntry, byKind bool) []LogRow {
 			seen[ri]["j"+e.JobID] = true
 			r.JobCount++
 		}
+		if c := clientInMsg.FindString(e.Message); c != "" && !seen[ri]["c"+c] {
+			seen[ri]["c"+c] = true
+			clients[ri]++
+		}
 	}
 	for i := range rows {
+		rows[i].Pattern = rowPattern(rows[i], clients[i])
 		if p := rows[i].Printers; len(p) > maxRowPrinters {
 			rows[i].Printers = p[:maxRowPrinters:maxRowPrinters]
 		}
@@ -497,6 +512,45 @@ func groupEntries(entries []LogEntry, byKind bool) []LogRow {
 		})
 	}
 	return rows
+}
+
+// rowPattern is a row's message with the parts that differ between its
+// entries shown as placeholders, as in "[Client ‹n›] … /printers/‹printer›",
+// so a row of many requests doesn't read as being about its newest one. ""
+// when the entries don't differ in them.
+func rowPattern(r LogRow, clients int) string {
+	msg, varies := r.Entry.Message, false
+	if clients > 1 {
+		msg, varies = clientInMsg.ReplaceAllString(msg, "[Client ‹n›]"), true
+	}
+	if r.PrinterCount > 1 {
+		msg, varies = printerPathInMsg.ReplaceAllStringFunc(msg, printerPathPlaceholder), true
+	}
+	if r.JobCount > 1 {
+		msg, varies = jobInMsg.ReplaceAllString(msg, "[Job ‹n›]"), true
+	}
+	if !varies {
+		return ""
+	}
+	return msg
+}
+
+// printerPathPlaceholder turns "/printers/Office)." into
+// "/printers/‹printer›).": the punctuation after the name, and a bracket that
+// only wraps the address, stay.
+func printerPathPlaceholder(m string) string {
+	name := strings.TrimPrefix(m, "/printers/")
+	end := len(name)
+	for end > 0 {
+		c := name[end-1]
+		if strings.IndexByte(`.,;:'"`, c) >= 0 ||
+			(c == ')' && strings.Count(name[:end], ")") > strings.Count(name[:end], "(")) {
+			end--
+			continue
+		}
+		break
+	}
+	return "/printers/‹printer›" + name[end:]
 }
 
 // logRowID hashes parts into a row ID: kind, then 16 hex digits.

@@ -63,10 +63,14 @@ type LogRow struct {
 	// reached them, at most maxRowPrinters of them; PrinterCount counts them all.
 	Printers     []string `json:"printers,omitempty"`
 	PrinterCount int      `json:"printer_count,omitempty"`
+	// Pattern, when the row's entries differ in their connection, printer or
+	// job, is the message with those parts as placeholders ("‹n›",
+	// "‹printer›"); Entry.Message is then only the newest of them.
+	Pattern string `json:"pattern,omitempty"`
 	// JobCount is how many jobs the row's entries name.
 	JobCount int `json:"job_count,omitempty"`
-	// Bursts, with ByKind, is how many runs the row's entries make: how
-	// often the problem came back.
+	// Bursts, with ByKind, is how many times the row's entries came back
+	// after more than burstGap without one.
 	Bursts int `json:"bursts,omitempty"`
 
 	// members are the indexes of the row's entries in the list grouped.

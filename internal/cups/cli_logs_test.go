@@ -538,8 +538,8 @@ func TestGroupEntriesByKind(t *testing.T) {
 		logLine("E", at(1), notPossible(2, "Lab")) +
 		logLine("E", at(2), "[Job 7] The printer is not responding.") +
 		logLine("E", at(3), "[Job 8] The printer is not responding.") +
-		logLine("E", at(4), notPossible(3, "Office")) + // the same kind, back again
-		logLine("W", at(5), "[Job 8] The printer is not responding.") // another level: another kind
+		logLine("E", at(600), notPossible(3, "Office")) + // the same kind, back 10 minutes later
+		logLine("W", at(601), "[Job 8] The printer is not responding.") // another level: another kind
 	entries := ParseLogEntries(log)
 
 	runs := groupEntries(entries, false)
@@ -559,10 +559,50 @@ func TestGroupEntriesByKind(t *testing.T) {
 		t.Errorf("IDs %s and %s: want p for a kind and r for a run", requests.ID, runs[0].ID)
 	}
 
+	if requests.Pattern != "[Client ‹n›] Returning IPP client-error-not-possible for CUPS-Add-Modify-Printer (ipp://localhost:631/printers/‹printer›) from localhost." {
+		t.Errorf("requests pattern = %q", requests.Pattern)
+	}
+	if notResponding.Pattern != "[Job ‹n›] The printer is not responding." {
+		t.Errorf("not responding pattern = %q", notResponding.Pattern)
+	}
+
 	// A kind's details cover all of it, wherever it is.
 	since := now.Add(-time.Minute)
 	res := BuildLogsResponse(entries, LogQuery{Lines: 100, Level: "all", Hours: 24, Group: true, ByKind: true, Row: requests.ID}, since, false)
 	if res.Detail == nil || len(res.Detail.Lines) != 3 || res.Detail.PrinterCount != 2 {
 		t.Errorf("detail = %+v, want 3 lines on 2 printers", res.Detail)
+	}
+}
+
+func TestGroupRepeatsSplitsAtQuietSpells(t *testing.T) {
+	now := time.Now().Add(-time.Hour)
+	at := func(s int) time.Time { return now.Add(time.Duration(s) * time.Second) }
+	line := "[Job 7] The printer is not responding."
+	// Every 30 seconds for a minute, then again 10 minutes later: two runs.
+	log := logLine("E", at(0), line) + logLine("E", at(30), line) + logLine("E", at(60), line) +
+		logLine("E", at(660), line) + logLine("E", at(690), line)
+	rows := groupRepeats(ParseLogEntries(log))
+	if len(rows) != 2 || rows[0].Count != 3 || rows[1].Count != 2 {
+		t.Fatalf("got %d rows; want runs of 3 and 2", len(rows))
+	}
+	if rows[0].ID == rows[1].ID {
+		t.Error("the two runs share an ID")
+	}
+	// Repeats of one connection and printer have no pattern to show.
+	if rows[0].Pattern != "" {
+		t.Errorf("pattern = %q, want none", rows[0].Pattern)
+	}
+}
+
+func TestPrinterPathPlaceholder(t *testing.T) {
+	for in, want := range map[string]string{
+		"/printers/Office":                         "/printers/‹printer›",
+		"/printers/Office).":                       "/printers/‹printer›).",
+		"/printers/Test%5B1%5D(Mobility))":         "/printers/‹printer›)",
+		"/printers/192.168.1.65_[Mac](Mobility)),": "/printers/‹printer›),",
+	} {
+		if got := printerPathPlaceholder(in); got != want {
+			t.Errorf("%s: got %s, want %s", in, got, want)
+		}
 	}
 }

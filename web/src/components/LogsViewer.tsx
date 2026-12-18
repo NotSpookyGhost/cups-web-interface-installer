@@ -47,6 +47,8 @@ const MAX_SEARCH_LENGTH = 200;
 const SEARCH_DELAY_MS = 250;
 // "Show more" steps, in rows; the server lists at most 1000.
 const LINE_STEPS = [100, 250, 500, 1000];
+// Scrolled this far past the top of the list counts as reading further down.
+const SCROLLED_DOWN_PX = 120;
 
 function loadPeriod(): number {
   try {
@@ -132,13 +134,24 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
     [levelFilter, periodHours, appliedSearch, causeFilter, printerFilter, jobFilter, summaryView],
   );
 
-  const fetchLogs = useCallback(async () => {
+  // While you read, Live keeps asking but doesn't change the list: it only
+  // counts what's new, as Grafana and Logz.io do.
+  const [pendingNew, setPendingNew] = useState<number>(0);
+  const matchedRef = useRef(0);
+
+  const fetchLogs = useCallback(async (hold = false) => {
     const seq = ++requestSeq.current;
     try {
-      setLoading(true);
+      if (!hold) setLoading(true);
       setError(null);
       const data = await apiClient.getLogs({ ...filters, lines: lineCount, group: true });
       if (seq !== requestSeq.current) return;
+      if (hold) {
+        setPendingNew(Math.max(0, data.matched - matchedRef.current));
+        return;
+      }
+      setPendingNew(0);
+      matchedRef.current = data.matched;
       setLogRows(data.rows ?? []);
       setMatchedRows(data.matched_rows ?? 0);
       setMatched(data.matched);
@@ -181,13 +194,42 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
     fetchLogs();
   }, [fetchLogs]);
 
+  // Reading: a row is open, or the list is scrolled down. Live then holds
+  // the list still, so it doesn't move under you.
+  const listRef = useRef<HTMLDivElement>(null);
+  const [scrolledDown, setScrolledDown] = useState<boolean>(false);
+  useEffect(() => {
+    const onScroll = () => {
+      const top = listRef.current?.getBoundingClientRect().top ?? 0;
+      setScrolledDown(top < -SCROLLED_DOWN_PX);
+    };
+    // Capture: the page may scroll inside a container rather than the window.
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => window.removeEventListener('scroll', onScroll, { capture: true });
+  }, []);
+  const reading = autoRefresh && (scrolledDown || Object.values(openDetails).some(Boolean));
+  const readingRef = useRef(reading);
+  useEffect(() => {
+    const wasReading = readingRef.current;
+    readingRef.current = reading;
+    // Done reading: catch up at once.
+    if (wasReading && !reading && autoRefresh) fetchLogs();
+  }, [reading, autoRefresh, fetchLogs]);
+
   useEffect(() => {
     if (!autoRefresh) return;
     const interval = setInterval(() => {
-      fetchLogs();
+      fetchLogs(readingRef.current);
     }, 5000);
     return () => clearInterval(interval);
   }, [autoRefresh, fetchLogs]);
+
+  // Closes the open rows and goes back to the newest, which resumes Live.
+  const catchUp = () => {
+    setOpenDetails({});
+    listRef.current?.scrollIntoView({ block: 'nearest' });
+    window.scrollTo({ top: 0 });
+  };
 
   const toggleDiagnostic = (id: string) => {
     setExpandedDiagnostics((prev) => ({ ...prev, [id]: !(prev[id] ?? true) }));
@@ -379,6 +421,17 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                   <span>Refresh</span>
                 </button>
               )}
+              {reading ? (
+                <button
+                  type="button"
+                  onClick={catchUp}
+                  title="Live holds the list still while a row is open or you've scrolled down. Click to close the rows and show the newest."
+                  className={toolbarButtonClass}
+                >
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
+                  <span>{pendingNew > 0 ? `Paused · ${pendingNew.toLocaleString()} new` : 'Paused while reading'}</span>
+                </button>
+              ) : (
               <button
                 type="button"
                 aria-pressed={autoRefresh}
@@ -394,6 +447,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                 </span>
                 <span>{autoRefresh ? 'Live' : 'Paused'}</span>
               </button>
+              )}
             </>
           }
         >
@@ -596,7 +650,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
           <span className="text-right">Diagnostics</span>
         </div>
 
-        <div className="divide-y divide-slate-200 dark:divide-slate-700">
+        <div ref={listRef} className="divide-y divide-slate-200 dark:divide-slate-700">
           {rows.length === 0 ? (
             <div className="p-12 text-center text-slate-500 dark:text-slate-400">
               {!isFiltering && (levelFilter === 'error' || levelFilter === 'warn') ? (
@@ -620,7 +674,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
               )}
             </div>
           ) : (
-            rows.map(({ id, entry, count, first_raw_date: firstRawDate, printers = [], printer_count: printerCount = 0, job_count: jobCount = 0, bursts = 0 }) => {
+            rows.map(({ id, entry, count, first_raw_date: firstRawDate, printers = [], printer_count: printerCount = 0, job_count: jobCount = 0, bursts = 0, pattern }) => {
               const hasDiag = !!entry.diagnostic;
               const isExpanded = expandedDiagnostics[id] ?? true;
               const detailsOpen = !!openDetails[id];
@@ -770,7 +824,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                       )}
 
                       <span className="text-slate-800 dark:text-slate-200 break-words flex-1 font-mono text-xs leading-relaxed">
-                        {entry.message}
+                        {pattern ? <PatternText pattern={pattern} /> : entry.message}
                       </span>
 
                       {/* For a repeated line, say what there is to see behind it. */}
@@ -957,6 +1011,24 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
     </div>
   );
 };
+
+/**
+ * A row's pattern, with its placeholders ("‹printer›") muted, so the parts
+ * that differ between its lines read as such.
+ */
+const PatternText: React.FC<{ pattern: string }> = ({ pattern }) => (
+  <span title="The parts in grey differ from line to line: open the row to see them">
+    {pattern.split(/(‹[^›]+›)/).map((part, i) =>
+      part.startsWith('‹') ? (
+        <span key={i} className="px-0.5 rounded bg-slate-200/70 text-slate-500 dark:bg-slate-700 dark:text-slate-400">
+          {part.slice(1, -1)}
+        </span>
+      ) : (
+        part
+      ),
+    )}
+  </span>
+);
 
 /** A chip naming what the page is narrowed to, with a button to widen it. */
 const ScopeChip: React.FC<{ label: string; clearLabel: string; onClear: () => void }> = ({
