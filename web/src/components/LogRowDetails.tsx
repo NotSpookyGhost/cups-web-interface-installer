@@ -55,7 +55,7 @@ export const LogRowDetails: React.FC<LogRowDetailsProps> = ({ filters, rowId, co
         <p className="text-slate-500 dark:text-slate-400">Reading the log…</p>
       ) : (
         <>
-          <div className="flex justify-end -mb-2">
+          <div className="flex justify-end">
             <button
               type="button"
               onClick={onHide}
