@@ -778,13 +778,10 @@ func logRowID(kind string, parts ...string) string {
 }
 
 const (
-	// maxDetailLines is the most of a row's own lines its details list: the
-	// oldest half and the newest half.
-	maxDetailLines = 40
-	// maxDetailAllLines is the most it lists when asked for all of them. A
-	// row can't outgrow the log, which CUPS keeps to about 2 MB, so this is
-	// only a guard.
-	maxDetailAllLines = 10000
+	// maxDetailLines is the most of a row's own lines its details list, the
+	// oldest half and the newest half if there are more. A row can't outgrow
+	// the log, which CUPS keeps to about 2 MB, so this is only a guard.
+	maxDetailLines = 10000
 	// detailContextRows is how many rows, repeats folded, of the log before a
 	// row's first line its details show, looking back at most
 	// maxContextScan lines.
@@ -798,16 +795,12 @@ const (
 // matched[i] is in all, the whole log, oldest first, from which the lines
 // just before the row's first line are taken, at every level and for every
 // printer, since what set a problem off is often something else.
-func rowDetail(r LogRow, matched []LogEntry, matchedAt []int, all []LogEntry, allLines bool) *LogRowDetail {
+func rowDetail(r LogRow, matched []LogEntry, matchedAt []int, all []LogEntry) *LogRowDetail {
 	d := &LogRowDetail{ID: r.ID, Count: r.Count, Lines: []LogEntry{}, Before: []LogRow{}}
 	members := r.members
-	limit := maxDetailLines
-	if allLines {
-		limit = maxDetailAllLines
-	}
-	if len(members) > limit {
-		half := limit / 2
-		d.Omitted = len(members) - limit
+	if len(members) > maxDetailLines {
+		half := maxDetailLines / 2
+		d.Omitted = len(members) - maxDetailLines
 		members = append(members[:half:half], members[len(members)-half:]...)
 	}
 	for _, i := range members {
@@ -1062,7 +1055,7 @@ func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncate
 		if q.Row != "" {
 			for _, r := range rows {
 				if r.ID == q.Row {
-					res.Detail = rowDetail(r, matched, matchedAt, entries, q.AllLines)
+					res.Detail = rowDetail(r, matched, matchedAt, entries)
 					break
 				}
 			}

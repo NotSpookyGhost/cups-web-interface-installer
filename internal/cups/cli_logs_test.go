@@ -490,18 +490,28 @@ func TestBuildLogsResponseRowDetail(t *testing.T) {
 	if d == nil {
 		t.Fatal("no detail for the row")
 	}
-	if d.Count != 50 || len(d.Lines) != maxDetailLines || d.Omitted != 10 {
-		t.Errorf("count %d, %d lines, %d omitted; want 50, %d, 10", d.Count, len(d.Lines), d.Omitted, maxDetailLines)
+	if d.Count != 50 || len(d.Lines) != 50 || d.Omitted != 0 {
+		t.Errorf("count %d, %d lines, %d omitted; want all 50", d.Count, len(d.Lines), d.Omitted)
 	}
 	if !strings.Contains(d.Lines[0].Message, "[Client 0]") || !strings.Contains(d.Lines[len(d.Lines)-1].Message, "[Client 49]") {
 		t.Errorf("lines run %q to %q; want the oldest and newest", d.Lines[0].Message, d.Lines[len(d.Lines)-1].Message)
 	}
-	// AllLines, for copying, lists every one, in order.
-	qa := q
-	qa.AllLines = true
-	if a := BuildLogsResponse(entries, qa, since, false).Detail; a == nil || len(a.Lines) != 50 || a.Omitted != 0 ||
-		!strings.Contains(a.Lines[25].Message, "[Client 25]") {
-		t.Errorf("all lines: %+v; want all 50, none omitted", a)
+	if !strings.Contains(d.Lines[25].Message, "[Client 25]") {
+		t.Errorf("line 25 is %q; want the lines in order", d.Lines[25].Message)
+	}
+
+	// Past maxDetailLines, the oldest and newest halves, the rest counted.
+	big := make([]LogEntry, maxDetailLines+7)
+	pos := make([]int, len(big))
+	r := LogRow{Count: len(big)}
+	for i := range big {
+		big[i] = LogEntry{Timestamp: now, Level: "error", Message: fmt.Sprintf("line %d", i)}
+		pos[i] = i
+		r.members = append(r.members, i)
+	}
+	if bd := rowDetail(r, big, pos, big); len(bd.Lines) != maxDetailLines || bd.Omitted != 7 ||
+		bd.Lines[maxDetailLines-1].Message != fmt.Sprintf("line %d", len(big)-1) {
+		t.Errorf("capped: %d lines, %d omitted, last %q", len(bd.Lines), bd.Omitted, bd.Lines[len(bd.Lines)-1].Message)
 	}
 	if d.PrinterCount != 3 || fmt.Sprint(d.Printers) != "[{Lab 20} {Office 20} {Test 10}]" {
 		t.Errorf("printers = %v (%d)", d.Printers, d.PrinterCount)

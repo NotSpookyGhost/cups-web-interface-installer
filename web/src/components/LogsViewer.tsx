@@ -12,7 +12,7 @@ import {
   type SegmentOption,
 } from './Toolbar';
 import type { LogRow, LogSummary, LogVolume } from '../types/cups';
-import { buildLogExport, downloadText, formatLogRow, logExportFileName } from '../utils/logExport';
+import { buildLogExport, downloadText, formatLogLine, logExportFileName } from '../utils/logExport';
 import {
   LOG_LEVEL_LABEL,
   LOG_PERIOD_OPTIONS,
@@ -46,8 +46,11 @@ const DEFAULT_PERIOD_HOURS = 24;
 const MAX_SEARCH_LENGTH = 200;
 // Wait this long after the last keystroke before searching.
 const SEARCH_DELAY_MS = 250;
-// "Show more" steps, in rows; the server lists at most 1000.
+// "Show more" steps, in rows.
 const LINE_STEPS = [100, 250, 500, 1000];
+// Copy and Download take the newest this many lines, as many as the server
+// lists (MaxLogLines in internal/cups/types.go): nearly all CUPS keeps.
+const MAX_EXPORT_LINES = 10000;
 // Scrolled this far past the top of the list counts as reading further down.
 const SCROLLED_DOWN_PX = 120;
 
@@ -161,7 +164,9 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
   // older search can't replace newer results.
   const requestSeq = useRef(0);
   const [autoRefresh, setAutoRefresh] = useState<boolean>(true);
-  const [copied, setCopied] = useState<boolean>(false);
+  // What Copy last did: "Copied 1,234 lines", or why it couldn't.
+  const [copyNote, setCopyNote] = useState<{ text: string; ok: boolean } | null>(null);
+  const [copying, setCopying] = useState<boolean>(false);
   const [downloading, setDownloading] = useState<boolean>(false);
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
   // Keyed by row ID, so they stay with their row as new rows arrive.
@@ -319,20 +324,36 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
   // How many entries the rows shown hold.
   const entriesShown = useMemo(() => logRows.reduce((n, r) => n + r.count, 0), [logRows]);
 
-  const handleCopy = () => {
-    const text = rows.map((r) => formatLogRow(r, !printerFilter)).join('\n');
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  // Copies the log lines the filters cover, one per line as CUPS wrote them,
+  // not the rows they're grouped into, oldest first.
+  const handleCopy = async () => {
+    setCopying(true);
+    try {
+      const data = await apiClient.getLogs({ ...filters, byKind: false, lines: MAX_EXPORT_LINES });
+      await navigator.clipboard.writeText(data.entries.map((e) => formatLogLine(e, !printerFilter)).join('\n'));
+      const n = data.entries.length;
+      setCopyNote({
+        ok: true,
+        text:
+          n < data.matched
+            ? `Copied the newest ${n.toLocaleString()} of ${data.matched.toLocaleString()} lines`
+            : `Copied ${n.toLocaleString()} line${n === 1 ? '' : 's'}`,
+      });
+    } catch {
+      setCopyNote({ ok: false, text: "Couldn't copy" });
+    } finally {
+      setCopying(false);
+    }
+    setTimeout(() => setCopyNote(null), 3000);
   };
 
-  // Downloads every match the server can list (its 1,000 limit), not just the
-  // rows shown, with a header that says what was chosen and on which system.
+  // Downloads every match the server can list, not just the rows shown, with
+  // a header that says what was chosen and on which system.
   const handleDownload = async () => {
     setDownloading(true);
     try {
       const [data, status] = await Promise.all([
-        apiClient.getLogs({ ...filters, byKind: false, lines: LINE_STEPS[LINE_STEPS.length - 1] }),
+        apiClient.getLogs({ ...filters, byKind: false, lines: MAX_EXPORT_LINES }),
         // The versions are a courtesy: export without them rather than fail.
         apiClient.getSystemStatus().catch(() => null),
       ]);
@@ -705,7 +726,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
             type="button"
             onClick={handleDownload}
             disabled={matched === 0 || downloading}
-            title="Save every matching entry (up to 1,000) as a text file, with the CUPS and macOS versions and the filters chosen"
+            title="Save the matching log lines (the newest 10,000 at most) as a text file, with the CUPS and macOS versions and the filters chosen"
             className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors disabled:opacity-50 cursor-pointer"
           >
             <Download className={`h-3.5 w-3.5 ${downloading ? 'animate-pulse' : ''}`} aria-hidden="true" />
@@ -714,19 +735,22 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
           <button
             type="button"
             onClick={handleCopy}
-            disabled={rows.length === 0}
-            title="Copy the rows shown to the clipboard, one line each"
+            disabled={rows.length === 0 || copying}
+            title="Copy the log lines these filters cover, as CUPS wrote them, one per line (the newest 10,000 at most)"
             className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors disabled:opacity-50 cursor-pointer"
           >
-            {copied ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
-              </>
+            {copyNote ? (
+              <span
+                aria-live="polite"
+                className={`inline-flex items-center gap-1.5 ${copyNote.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}
+              >
+                {copyNote.ok && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+                {copyNote.text}
+              </span>
             ) : (
               <>
                 <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Copy shown</span>
+                <span>{copying ? 'Copying…' : 'Copy lines'}</span>
               </>
             )}
           </button>

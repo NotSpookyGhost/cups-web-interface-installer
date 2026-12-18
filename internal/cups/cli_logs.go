@@ -137,8 +137,8 @@ func firstTimestamp(entries []LogEntry) (time.Time, bool) {
 func (a *CLIAdapter) GetLogs(q LogQuery) (*LogsResponse, error) {
 	if q.Lines <= 0 {
 		q.Lines = 100
-	} else if q.Lines > 1000 {
-		q.Lines = 1000
+	} else if q.Lines > MaxLogLines {
+		q.Lines = MaxLogLines
 	}
 	since := time.Now().Add(-time.Duration(q.Hours) * time.Hour)
 

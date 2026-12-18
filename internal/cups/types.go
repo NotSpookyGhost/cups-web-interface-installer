@@ -144,11 +144,16 @@ type LogSummary struct {
 	Truncated bool `json:"truncated"`
 }
 
+// MaxLogLines is the most entries, or rows when grouping, one LogQuery
+// lists: enough for nearly all of the 2 MB of log CUPS keeps, so the logs
+// page can copy or download it.
+const MaxLogLines = 10000
+
 // LogQuery selects which log entries the logs page lists. The period, printer
 // and job set the scope that the summary counts; level, search and cause only
 // filter the listing.
 type LogQuery struct {
-	Lines int    // newest entries to list, 1 to 1000
+	Lines int    // newest entries to list, 1 to MaxLogLines
 	Level string // "all", "error", "warn", "problems", "info" or "debug"
 	Hours int    // the period: entries from the last Hours hours
 	// Printer, if set, keeps entries of this queue (case ignored, as CUPS does),
@@ -176,9 +181,6 @@ type LogQuery struct {
 	// Row, when grouping, asks for the details of the row with this ID
 	// (LogsResponse.Detail) instead of the list.
 	Row string
-	// AllLines, with Row, lists all of the row's own lines, up to
-	// maxDetailAllLines, rather than its first and last few: for copying.
-	AllLines bool
 }
 
 // LogsResponse is the logs page's data: the entries to list and the counts.

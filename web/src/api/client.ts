@@ -36,8 +36,6 @@ export interface LogsQuery {
   hide?: string[];
   /** With group: the details of the row with this ID instead of the list. */
   row?: string;
-  /** With row: all of the row's own lines, not only its first and last few. */
-  allLines?: boolean;
 }
 
 const API_BASE = '/api/v1';
@@ -390,7 +388,7 @@ export const api = {
    * the whole period, not only the entries it returns.
    */
   async getLogs(query: LogsQuery): Promise<LogsResponse> {
-    const { lines = 100, level = 'all', hours = 24, search, cause, printer, job, group, byKind, row, allLines, from, to, hide } = query;
+    const { lines = 100, level = 'all', hours = 24, search, cause, printer, job, group, byKind, row, from, to, hide } = query;
     const params = new URLSearchParams({ lines: String(lines), level, hours: String(hours) });
     if (search) params.set('q', search);
     if (cause) params.set('cause', cause);
@@ -398,7 +396,6 @@ export const api = {
     if (job) params.set('job', job);
     if (group) params.set('group', byKind ? 'kind' : '1');
     if (row) params.set('row', row);
-    if (row && allLines) params.set('all', '1');
     if (from && to) {
       params.set('from', String(Math.floor(from)));
       params.set('to', String(Math.ceil(to)));

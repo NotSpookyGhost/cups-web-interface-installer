@@ -761,9 +761,6 @@ func TestSystemLogsPeriod(t *testing.T) {
 	if detail.Detail == nil || detail.Detail.ID != row.ID || len(detail.Detail.Lines) != 1 {
 		t.Errorf("row=%s: detail %+v, want the row's one line", row.ID, detail.Detail)
 	}
-	if d := getLogs(t, srv, "lines=1&level=all&hours=1&group=1&all=1&row="+row.ID).Detail; d == nil || len(d.Lines) != 1 {
-		t.Errorf("all=1: detail %+v, want the row's one line", d)
-	}
 	// group=kind folds each kind into one row, with p IDs.
 	kinds := getLogs(t, srv, "lines=1000&level=all&hours=1&group=kind")
 	if len(kinds.Rows) == 0 || len(kinds.Rows) > len(grouped.Rows) || !strings.HasPrefix(kinds.Rows[0].ID, "p") {
@@ -782,8 +779,7 @@ func TestSystemLogsPeriod(t *testing.T) {
 	for _, bad := range []string{"cause=Filter%20Failed", "cause=a%3Bb", "q=" + strings.Repeat("x", 201),
 		"printer=a%20b", "printer=a%2Fb", "job=12a", "job=-1", "job=12345678901",
 		"group=1&row=x", "group=1&row=R0000000000000000", "row=r0000000000000000", "group=2&row=p0000000000000000",
-		"hide=r0000000000000000", "hide=p0000000000000000,x", "from=10", "from=20&to=10", "from=a&to=b",
-		"all=1", "group=1&all=1", "group=1&all=yes&row=r0000000000000000"} {
+		"hide=r0000000000000000", "hide=p0000000000000000,x", "from=10", "from=20&to=10", "from=a&to=b"} {
 		req := newTestReq(srv, "GET", "/api/v1/system/logs?"+bad, nil)
 		w := httptest.NewRecorder()
 		srv.Handler().ServeHTTP(w, req)

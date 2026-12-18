@@ -74,28 +74,11 @@ export const LogRowDetails: React.FC<LogRowDetailsProps> = ({ filters, rowId, co
           )}
           {repeated && (
             <LineBox
-              title={detail.omitted ? `First and last ${detail.lines.length / 2} of ${detail.count.toLocaleString()} lines` : `All ${detail.count} lines`}
+              title={detail.omitted ? `First and last ${detail.lines.length / 2} of ${detail.count.toLocaleString()} lines` : `All ${detail.count.toLocaleString()} lines`}
               lines={withOmitted(
                 detail.lines.map((e) => formatLogLine(e, withPrinter)),
                 detail.omitted ?? 0,
               )}
-              // The box shows a few; Copy reads and copies all of them.
-              copyAll={
-                detail.omitted
-                  ? {
-                      count: detail.count,
-                      read: async () => {
-                        const res = await apiClient.getLogs({ ...filters, lines: 1, group: true, row: rowId, allLines: true });
-                        const all = res.detail;
-                        if (!all) throw new Error('That row is no longer in the log');
-                        return withOmitted(
-                          all.lines.map((e) => formatLogLine(e, withPrinter)),
-                          all.omitted ?? 0,
-                        );
-                      },
-                    }
-                  : undefined
-              }
             />
           )}
           <LineBox
@@ -145,19 +128,13 @@ function withOmitted(lines: string[], omitted: number): string[] {
   return [...lines.slice(0, half), `… ${omitted.toLocaleString()} more lines …`, ...lines.slice(half)];
 }
 
-const LineBox: React.FC<{
-  title: string;
-  lines: string[];
-  empty?: string;
-  /** When the box shows only some lines: how many there are, and how to read them all. */
-  copyAll?: { count: number; read: () => Promise<string[]> };
-}> = ({ title, lines, empty, copyAll }) => {
+const LineBox: React.FC<{ title: string; lines: string[]; empty?: string }> = ({ title, lines, empty }) => {
   const [state, setState] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle');
 
   const copy = async () => {
     setState('copying');
     try {
-      const text = (copyAll ? await copyAll.read() : lines).join('\n');
+      const text = lines.join('\n');
       await navigator.clipboard.writeText(text);
       setState('copied');
     } catch {
@@ -173,9 +150,7 @@ const LineBox: React.FC<{
         ? 'Copied'
         : state === 'failed'
           ? "Couldn't copy"
-          : copyAll
-            ? `Copy all ${copyAll.count.toLocaleString()}`
-            : 'Copy';
+          : 'Copy';
 
   return (
     <div>
