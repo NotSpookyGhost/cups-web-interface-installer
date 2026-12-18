@@ -1,8 +1,11 @@
 package cups
 
 import (
+	"fmt"
+	"hash/fnv"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 )
@@ -416,20 +419,27 @@ const maxRowPrinters = 20
 func groupRepeats(entries []LogEntry) []LogRow {
 	var rows []LogRow
 	var lastKey string
-	var seen map[string]bool // the printers of the last row
-	for _, e := range entries {
+	var seen map[string]bool   // the printers of the last row
+	starts := map[string]int{} // rows so far per key and first time, for IDs
+	for i, e := range entries {
 		key := e.repeatKey
 		if key == "" { // not parsed from a file, as in mock mode
 			key = logRepeatKey(e)
 		}
 		if len(rows) == 0 || key != lastKey {
-			rows = append(rows, LogRow{FirstRawDate: e.RawDate})
+			// The ID names the run by its message and first line, so it stays
+			// the same while the run grows and new rows are added after it.
+			start := key + "\x00" + e.RawDate
+			n := starts[start]
+			starts[start]++
+			rows = append(rows, LogRow{ID: logRowID("r", start, fmt.Sprint(n)), FirstRawDate: e.RawDate})
 			lastKey = key
 			seen = nil
 		}
 		r := &rows[len(rows)-1]
 		r.Entry = e
 		r.Count++
+		r.members = append(r.members, i)
 		if e.Printer != "" && !seen[e.Printer] {
 			if seen == nil {
 				seen = map[string]bool{}
@@ -445,6 +455,109 @@ func groupRepeats(entries []LogEntry) []LogRow {
 		}
 	}
 	return rows
+}
+
+// logRowID hashes parts into a row ID: kind, then 16 hex digits.
+func logRowID(kind string, parts ...string) string {
+	h := fnv.New64a()
+	for _, p := range parts {
+		h.Write([]byte(p))
+		h.Write([]byte{0})
+	}
+	return fmt.Sprintf("%s%016x", kind, h.Sum64())
+}
+
+const (
+	// maxDetailLines is the most of a row's own lines its details list: the
+	// oldest half and the newest half.
+	maxDetailLines = 40
+	// detailContextRows is how many rows, repeats folded, of the log before a
+	// row's first line its details show, looking back at most
+	// maxContextScan lines.
+	detailContextRows = 10
+	maxContextScan    = 500
+	// maxDetailValues is the most printers or jobs a row's details count.
+	maxDetailValues = 20
+)
+
+// rowDetail describes what row r of matched holds. matchedAt[i] is where
+// matched[i] is in all, the whole log, oldest first, from which the lines
+// just before the row's first line are taken, at every level and for every
+// printer, since what set a problem off is often something else.
+func rowDetail(r LogRow, matched []LogEntry, matchedAt []int, all []LogEntry) *LogRowDetail {
+	d := &LogRowDetail{ID: r.ID, Count: r.Count, Lines: []LogEntry{}, Before: []LogRow{}}
+	members := r.members
+	if len(members) > maxDetailLines {
+		half := maxDetailLines / 2
+		d.Omitted = len(members) - maxDetailLines
+		members = append(members[:half:half], members[len(members)-half:]...)
+	}
+	for _, i := range members {
+		d.Lines = append(d.Lines, plainEntry(matched[i]))
+	}
+	printers, jobs := map[string]int{}, map[string]int{}
+	for _, i := range r.members {
+		if p := matched[i].Printer; p != "" {
+			printers[p]++
+		}
+		if j := matched[i].JobID; j != "" {
+			jobs[j]++
+		}
+	}
+	d.Printers, d.PrinterCount = topValues(printers)
+	d.Jobs, d.JobCount = topValues(jobs)
+	if len(r.members) > 0 {
+		// Walk back until the lines make detailContextRows rows.
+		first := matchedAt[r.members[0]]
+		start, rows, lastKey := first, 0, ""
+		for start > 0 && first-start < maxContextScan {
+			k := all[start-1].repeatKey
+			if k == "" {
+				k = logRepeatKey(all[start-1])
+			}
+			if k != lastKey {
+				if rows == detailContextRows {
+					break
+				}
+				rows++
+				lastKey = k
+			}
+			start--
+		}
+		before := make([]LogEntry, 0, first-start)
+		for _, e := range all[start:first] {
+			before = append(before, plainEntry(e))
+		}
+		if b := groupRepeats(before); b != nil {
+			d.Before = b
+		}
+	}
+	return d
+}
+
+// plainEntry is e without its diagnosis, which the row already shows.
+func plainEntry(e LogEntry) LogEntry {
+	e.Diagnostic = nil
+	return e
+}
+
+// topValues returns the most frequent values, at most maxDetailValues, most
+// frequent first, and how many values there are.
+func topValues(counts map[string]int) ([]LogValueCount, int) {
+	out := make([]LogValueCount, 0, len(counts))
+	for v, n := range counts {
+		out = append(out, LogValueCount{Value: v, Count: n})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Count != out[j].Count {
+			return out[i].Count > out[j].Count
+		}
+		return out[i].Value < out[j].Value
+	})
+	if len(out) > maxDetailValues {
+		out = out[:maxDetailValues]
+	}
+	return out, len(counts)
 }
 
 // attributeJobPrinters sets the printer of job lines that don't name one.
@@ -518,18 +631,16 @@ func filterAndLimit(entries []LogEntry, maxLines int, levelFilter string) []LogE
 func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncated bool) *LogsResponse {
 	// The printer and job narrow the scope like the period does, so the counts
 	// and causes describe that printer or job, not the whole server.
+	inScope := func(e LogEntry) bool {
+		return !e.Timestamp.IsZero() && !e.Timestamp.Before(since) &&
+			(q.Printer == "" || strings.EqualFold(e.Printer, q.Printer)) &&
+			(q.Job == "" || e.JobID == q.Job)
+	}
 	var inPeriod []LogEntry
 	for _, e := range entries {
-		if e.Timestamp.IsZero() || e.Timestamp.Before(since) {
-			continue
+		if inScope(e) {
+			inPeriod = append(inPeriod, e)
 		}
-		if q.Printer != "" && !strings.EqualFold(e.Printer, q.Printer) {
-			continue
-		}
-		if q.Job != "" && e.JobID != q.Job {
-			continue
-		}
-		inPeriod = append(inPeriod, e)
 	}
 
 	summary := LogSummary{
@@ -586,7 +697,11 @@ func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncate
 	level := strings.ToLower(strings.TrimSpace(q.Level))
 	search := strings.ToLower(strings.TrimSpace(q.Search))
 	var matched []LogEntry
-	for _, e := range inPeriod {
+	var matchedAt []int // where each matched entry is in entries
+	for i, e := range entries {
+		if !inScope(e) {
+			continue
+		}
 		if !matchesLevel(e.Level, level) {
 			continue
 		}
@@ -597,6 +712,7 @@ func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncate
 			continue
 		}
 		matched = append(matched, e)
+		matchedAt = append(matchedAt, i)
 	}
 
 	maxLines := q.Lines
@@ -606,6 +722,15 @@ func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncate
 	if q.Group {
 		rows := groupRepeats(matched)
 		res := &LogsResponse{Entries: []LogEntry{}, Matched: len(matched), MatchedRows: len(rows), Summary: summary}
+		if q.Row != "" {
+			for _, r := range rows {
+				if r.ID == q.Row {
+					res.Detail = rowDetail(r, matched, matchedAt, entries)
+					break
+				}
+			}
+			return res
+		}
 		if len(rows) > maxLines {
 			rows = rows[len(rows)-maxLines:]
 		}

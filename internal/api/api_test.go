@@ -739,8 +739,22 @@ func TestSystemLogsPeriod(t *testing.T) {
 			len(grouped.Rows), grouped.MatchedRows, len(grouped.Entries), all.Matched)
 	}
 
+	// row asks for one row's details; a row that's gone is 404.
+	row := grouped.Rows[len(grouped.Rows)-1]
+	detail := getLogs(t, srv, "lines=1000&level=all&hours=1&group=1&row="+row.ID)
+	if detail.Detail == nil || detail.Detail.ID != row.ID || len(detail.Detail.Lines) != 1 {
+		t.Errorf("row=%s: detail %+v, want the row's one line", row.ID, detail.Detail)
+	}
+	req := newTestReq(srv, "GET", "/api/v1/system/logs?group=1&row=r0000000000000000", nil)
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, req)
+	if w.Code != http.StatusNotFound {
+		t.Errorf("unknown row: expected 404, got %d", w.Code)
+	}
+
 	for _, bad := range []string{"cause=Filter%20Failed", "cause=a%3Bb", "q=" + strings.Repeat("x", 201),
-		"printer=a%20b", "printer=a%2Fb", "job=12a", "job=-1", "job=12345678901"} {
+		"printer=a%20b", "printer=a%2Fb", "job=12a", "job=-1", "job=12345678901",
+		"group=1&row=x", "group=1&row=R0000000000000000", "row=r0000000000000000"} {
 		req := newTestReq(srv, "GET", "/api/v1/system/logs?"+bad, nil)
 		w := httptest.NewRecorder()
 		srv.Handler().ServeHTTP(w, req)
@@ -751,8 +765,8 @@ func TestSystemLogsPeriod(t *testing.T) {
 
 	// The limit counts characters, as the page's search box does: 200
 	// three-byte characters are 600 bytes but still allowed.
-	req := newTestReq(srv, "GET", "/api/v1/system/logs?q="+url.QueryEscape(strings.Repeat("印", 200)), nil)
-	w := httptest.NewRecorder()
+	req = newTestReq(srv, "GET", "/api/v1/system/logs?q="+url.QueryEscape(strings.Repeat("印", 200)), nil)
+	w = httptest.NewRecorder()
 	srv.Handler().ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Errorf("200 non-ASCII characters: expected 200, got %d", w.Code)

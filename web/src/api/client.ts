@@ -27,6 +27,8 @@ export interface LogsQuery {
   job?: string;
   /** List rows of repeated entries; lines then counts rows. */
   group?: boolean;
+  /** With group: the details of the row with this ID instead of the list. */
+  row?: string;
 }
 
 const API_BASE = '/api/v1';
@@ -379,13 +381,14 @@ export const api = {
    * the whole period, not only the entries it returns.
    */
   async getLogs(query: LogsQuery): Promise<LogsResponse> {
-    const { lines = 100, level = 'all', hours = 24, search, cause, printer, job, group } = query;
+    const { lines = 100, level = 'all', hours = 24, search, cause, printer, job, group, row } = query;
     const params = new URLSearchParams({ lines: String(lines), level, hours: String(hours) });
     if (search) params.set('q', search);
     if (cause) params.set('cause', cause);
     if (printer) params.set('printer', printer);
     if (job) params.set('job', job);
     if (group) params.set('group', '1');
+    if (row) params.set('row', row);
     const res = await apiFetch(`${API_BASE}/system/logs?${params}`);
     return handleResponse<LogsResponse>(res);
   },

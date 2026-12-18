@@ -455,3 +455,75 @@ func TestPrinterFromMessage(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildLogsResponseRowDetail(t *testing.T) {
+	now := time.Now().Add(-time.Hour)
+	at := func(s int) time.Time { return now.Add(time.Duration(s) * time.Second) }
+	var b strings.Builder
+	b.WriteString(logLine("I", at(0), "Printer Office modified by \"admin\"."))
+	for i := 0; i < 50; i++ {
+		q := []string{"Office", "Lab"}[i%2]
+		if i%5 == 4 {
+			q = "Test"
+		}
+		b.WriteString(logLine("E", at(1+i), fmt.Sprintf("[Client %d] Returning IPP client-error-not-possible for CUPS-Add-Modify-Printer (ipp://localhost:631/printers/%s) from localhost.", i, q)))
+	}
+	since := now.Add(-time.Minute)
+	q := LogQuery{Lines: 100, Level: "error", Hours: 24, Group: true}
+
+	entries := ParseLogEntries(b.String())
+	list := BuildLogsResponse(entries, q, since, false)
+	if len(list.Rows) != 1 || list.Rows[0].ID == "" {
+		t.Fatalf("rows = %+v, want one burst with an ID", list.Rows)
+	}
+	id := list.Rows[0].ID
+
+	// The ID holds while the run grows.
+	grown := ParseLogEntries(b.String() + logLine("E", at(60), "[Client 99] Returning IPP client-error-not-possible for CUPS-Add-Modify-Printer (ipp://localhost:631/printers/Lab) from localhost."))
+	if got := BuildLogsResponse(grown, q, since, false).Rows[0].ID; got != id {
+		t.Errorf("ID changed from %s to %s as the run grew", id, got)
+	}
+
+	q.Row = id
+	res := BuildLogsResponse(entries, q, since, false)
+	d := res.Detail
+	if d == nil {
+		t.Fatal("no detail for the row")
+	}
+	if d.Count != 50 || len(d.Lines) != maxDetailLines || d.Omitted != 10 {
+		t.Errorf("count %d, %d lines, %d omitted; want 50, %d, 10", d.Count, len(d.Lines), d.Omitted, maxDetailLines)
+	}
+	if !strings.Contains(d.Lines[0].Message, "[Client 0]") || !strings.Contains(d.Lines[len(d.Lines)-1].Message, "[Client 49]") {
+		t.Errorf("lines run %q to %q; want the oldest and newest", d.Lines[0].Message, d.Lines[len(d.Lines)-1].Message)
+	}
+	if d.PrinterCount != 3 || fmt.Sprint(d.Printers) != "[{Lab 20} {Office 20} {Test 10}]" {
+		t.Errorf("printers = %v (%d)", d.Printers, d.PrinterCount)
+	}
+	// What came before is read whatever the level filter: the info line.
+	if len(d.Before) != 1 || !strings.Contains(d.Before[0].Entry.Message, "modified by") {
+		t.Errorf("before = %+v, want the info line", d.Before)
+	}
+	if len(res.Rows) != 0 {
+		t.Errorf("a detail request listed %d rows", len(res.Rows))
+	}
+
+	// Repeats before it fold, so the details reach back past them.
+	var noisy strings.Builder
+	noisy.WriteString(logLine("I", at(0), "Printer Office modified by \"admin\"."))
+	for i := 0; i < 30; i++ {
+		noisy.WriteString(logLine("I", at(0), fmt.Sprintf("[Client %d] Limiting Get-Jobs response to 500 jobs.", i)))
+	}
+	noisy.WriteString(logLine("E", at(1), "Something failed"))
+	q.Row = ""
+	noisyEntries := ParseLogEntries(noisy.String())
+	q.Row = BuildLogsResponse(noisyEntries, q, since, false).Rows[0].ID
+	nd := BuildLogsResponse(noisyEntries, q, since, false).Detail
+	if nd == nil || len(nd.Before) != 2 || nd.Before[1].Count != 30 || !strings.Contains(nd.Before[0].Entry.Message, "modified by") {
+		t.Errorf("before = %+v, want the change, then 30 Get-Jobs lines as one row", nd)
+	}
+
+	q.Row = "r0000000000000000"
+	if res := BuildLogsResponse(entries, q, since, false); res.Detail != nil {
+		t.Error("an unknown row has details")
+	}
+}

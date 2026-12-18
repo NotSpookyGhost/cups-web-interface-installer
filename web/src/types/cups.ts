@@ -59,6 +59,8 @@ export interface LogSummary {
 
 /** A run of entries that repeat the same message, shown as one row. */
 export interface LogRow {
+  /** Names the row from one request to the next, to ask for its details. */
+  id: string;
   /** The newest entry of the run. */
   entry: LogEntry;
   /** 1 for an entry that doesn't repeat. */
@@ -70,6 +72,28 @@ export interface LogRow {
   printer_count?: number;
 }
 
+/** How many of a row's entries name one printer or job. */
+export interface LogValueCount {
+  value: string;
+  count: number;
+}
+
+/** What is behind one row of the logs list. */
+export interface LogRowDetail {
+  id: string;
+  count: number;
+  /** The row's entries, oldest first: all, or the oldest and newest with `omitted` left out between. */
+  lines: LogEntry[];
+  omitted?: number;
+  /** Entries per printer and job, most first, the top 20; the *_count fields count them all. */
+  printers: LogValueCount[];
+  printer_count: number;
+  jobs: LogValueCount[];
+  job_count: number;
+  /** The log lines just before the row's first one, at every level and for every printer, repeats folded. */
+  before: LogRow[];
+}
+
 export interface LogsResponse {
   /** Newest entries in the period matching the level, up to the line limit; empty when grouped. */
   entries: LogEntry[];
@@ -79,6 +103,8 @@ export interface LogsResponse {
   rows?: LogRow[];
   /** When grouped: how many rows the matching entries make. */
   matched_rows?: number;
+  /** When a row's details were asked for (LogsQuery.row). */
+  detail?: LogRowDetail;
   summary: LogSummary;
   /** cupsd's LogLevel, which decides what reaches the log. Missing if unknown. */
   log_level?: string;

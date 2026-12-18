@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { apiClient } from '../api/client';
+import { apiClient, type LogsQuery } from '../api/client';
+import { LogRowDetails } from './LogRowDetails';
 import { Select } from './Select';
 import {
   SearchField,
@@ -29,6 +30,7 @@ import {
   Wrench,
   ChevronDown,
   ChevronUp,
+  ChevronRight,
   Clock,
   Terminal,
   Download,
@@ -109,23 +111,29 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
   const [copied, setCopied] = useState<boolean>(false);
   const [downloading, setDownloading] = useState<boolean>(false);
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
-  const [expandedDiagnostics, setExpandedDiagnostics] = useState<Record<number, boolean>>({});
+  // Keyed by row ID, so they stay with their row as new rows arrive.
+  const [expandedDiagnostics, setExpandedDiagnostics] = useState<Record<string, boolean>>({});
+  const [openDetails, setOpenDetails] = useState<Record<string, boolean>>({});
+
+  // What the list shows, apart from its length; a row's details read the same.
+  const filters = useMemo<LogsQuery>(
+    () => ({
+      level: levelFilter,
+      hours: periodHours,
+      search: appliedSearch,
+      cause: causeFilter,
+      printer: printerFilter,
+      job: jobFilter,
+    }),
+    [levelFilter, periodHours, appliedSearch, causeFilter, printerFilter, jobFilter],
+  );
 
   const fetchLogs = useCallback(async () => {
     const seq = ++requestSeq.current;
     try {
       setLoading(true);
       setError(null);
-      const data = await apiClient.getLogs({
-        lines: lineCount,
-        level: levelFilter,
-        hours: periodHours,
-        search: appliedSearch,
-        cause: causeFilter,
-        printer: printerFilter,
-        job: jobFilter,
-        group: true,
-      });
+      const data = await apiClient.getLogs({ ...filters, lines: lineCount, group: true });
       if (seq !== requestSeq.current) return;
       setLogRows(data.rows ?? []);
       setMatchedRows(data.matched_rows ?? 0);
@@ -142,7 +150,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
     } finally {
       if (seq === requestSeq.current) setLoading(false);
     }
-  }, [lineCount, levelFilter, periodHours, appliedSearch, causeFilter, printerFilter, jobFilter]);
+  }, [lineCount, filters, causeFilter]);
 
   // Search once typing pauses, from the first page of results.
   useEffect(() => {
@@ -177,11 +185,11 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
     return () => clearInterval(interval);
   }, [autoRefresh, fetchLogs]);
 
-  const toggleDiagnostic = (index: number) => {
-    setExpandedDiagnostics((prev) => ({
-      ...prev,
-      [index]: !prev[index],
-    }));
+  const toggleDiagnostic = (id: string) => {
+    setExpandedDiagnostics((prev) => ({ ...prev, [id]: !(prev[id] ?? true) }));
+  };
+  const toggleDetails = (id: string) => {
+    setOpenDetails((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
   // The server has already filtered and grouped; show the newest first.
@@ -579,9 +587,10 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
               )}
             </div>
           ) : (
-            rows.map(({ entry, count, first_raw_date: firstRawDate, printers = [], printer_count: printerCount = 0 }, idx) => {
+            rows.map(({ id, entry, count, first_raw_date: firstRawDate, printers = [], printer_count: printerCount = 0 }) => {
               const hasDiag = !!entry.diagnostic;
-              const isExpanded = expandedDiagnostics[idx] ?? true;
+              const isExpanded = expandedDiagnostics[id] ?? true;
+              const detailsOpen = !!openDetails[id];
               const isErrorDiag = entry.diagnostic?.severity === 'error';
 
               let badgeColor = 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300';
@@ -607,7 +616,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
 
               return (
                 <div
-                  key={idx}
+                  key={id}
                   className={`transition-colors ${
                     repeated
                       ? 'bg-slate-50 hover:bg-slate-100/80 dark:bg-slate-900/40 dark:hover:bg-slate-700/30'
@@ -653,14 +662,18 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                         {entry.level}
                       </span>
                       {repeated && (
-                        <span
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm font-sans text-xs font-bold bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900 whitespace-nowrap"
-                          title={repeatTitle}
-                          aria-label={`Repeated ${count} times`}
+                        // Opens the details too: what the repeats are is the next question.
+                        <button
+                          type="button"
+                          onClick={() => toggleDetails(id)}
+                          aria-expanded={detailsOpen}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm font-sans text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white dark:bg-slate-200 dark:hover:bg-white dark:text-slate-900 whitespace-nowrap cursor-pointer transition-colors"
+                          title={`${repeatTitle}. Click for the details.`}
+                          aria-label={`Repeated ${count} times: details`}
                         >
                           <Repeat className="h-3 w-3" aria-hidden="true" />
                           {count.toLocaleString()}×
-                        </span>
+                        </button>
                       )}
                     </div>
 
@@ -700,12 +713,12 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                       </span>
                     </div>
 
-                    <div className="flex justify-end">
+                    <div className="flex flex-wrap items-start justify-end gap-1.5">
                       {hasDiag && (
                         <button
                           type="button"
                           aria-expanded={isExpanded}
-                          onClick={() => toggleDiagnostic(idx)}
+                          onClick={() => toggleDiagnostic(id)}
                           className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer shrink-0 ${
                             isErrorDiag
                               ? 'bg-red-50 hover:bg-red-100 text-red-700 dark:bg-red-950/60 dark:hover:bg-red-900/80 dark:text-red-300 border border-red-200 dark:border-red-800'
@@ -721,8 +734,29 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                           )}
                         </button>
                       )}
+                      <button
+                        type="button"
+                        aria-expanded={detailsOpen}
+                        onClick={() => toggleDetails(id)}
+                        title={repeated ? 'Which printers and jobs, the lines themselves, and what came just before' : 'What came just before this line'}
+                        className="flex items-center gap-1 px-2 py-1 font-sans text-xs font-medium rounded-md text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700 cursor-pointer transition-colors shrink-0"
+                      >
+                        <span>Details</span>
+                        <ChevronRight className={`h-3 w-3 transition-transform ${detailsOpen ? 'rotate-90' : ''}`} aria-hidden="true" />
+                      </button>
                     </div>
                   </div>
+
+                  {detailsOpen && (
+                    <LogRowDetails
+                      filters={filters}
+                      rowId={id}
+                      count={count}
+                      withPrinter={!printerFilter}
+                      onPrinter={(p) => narrowTo(p, '')}
+                      onJob={(j) => narrowTo(printerFilter, j)}
+                    />
+                  )}
 
                   {/* Expandable Diagnostic Remediation Box */}
                   {hasDiag && entry.diagnostic && isExpanded && (

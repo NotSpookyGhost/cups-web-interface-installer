@@ -642,6 +642,14 @@ func (s *Server) handleGetSystemLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// row asks for the details of one row of the grouped list.
+	group := r.URL.Query().Get("group") == "1"
+	row := r.URL.Query().Get("row")
+	if row != "" && (!group || !logRowID.MatchString(row)) {
+		writeError(w, http.StatusBadRequest, "invalid row")
+		return
+	}
+
 	logs, err := s.adapter.GetLogs(cups.LogQuery{
 		Lines:   lines,
 		Level:   level,
@@ -651,10 +659,15 @@ func (s *Server) handleGetSystemLogs(w http.ResponseWriter, r *http.Request) {
 		Search:  search,
 		Cause:   cause,
 		// group=1 lists rows of repeated entries, as the logs page shows them.
-		Group: r.URL.Query().Get("group") == "1",
+		Group: group,
+		Row:   row,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if row != "" && logs.Detail == nil {
+		writeError(w, http.StatusNotFound, "that row is no longer in the log")
 		return
 	}
 	writeJSON(w, http.StatusOK, logs)
@@ -668,6 +681,9 @@ const (
 
 // logCauseCode is the form of a diagnostic code, such as "filter_failed".
 var logCauseCode = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
+
+// logRowID is the form of a row ID of the grouped logs list.
+var logRowID = regexp.MustCompile(`^r[0-9a-f]{16}$`)
 
 // logJobID is the form of a CUPS job ID.
 var logJobID = regexp.MustCompile(`^[0-9]{1,10}$`)
