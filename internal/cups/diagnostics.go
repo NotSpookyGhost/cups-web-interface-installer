@@ -128,7 +128,7 @@ var diagnosticRules = []DiagnosticRule{
 		Remedies: []string{
 			"Look at the lines just before this one for why the backend failed: an unreachable printer, a refused connection or an authentication error.",
 			"Check that the printer is on, reachable, and that its address in the queue's Device URI is still right.",
-			"Once fixed, resume the queue on the Printers tab, or by running: cupsenable QUEUE_NAME",
+			"Once fixed, resume the queue on the Printers tab.",
 			"To have CUPS keep retrying instead of stopping the queue, set the queue's error policy to retry-job.",
 		},
 		Severity: "error",
@@ -236,9 +236,9 @@ var diagnosticRules = []DiagnosticRule{
 		Title:       "File Permission Problem",
 		Explanation: "CUPS couldn't open or write one of its files because of the file's owner or permissions, often after the file was edited or copied by hand.",
 		Remedies: []string{
-			"Check the owner and permissions of the file named in the message: CUPS's files in /etc/cups belong to root, group _lp.",
+			"Check the owner and permissions of the file or folder named in the message: CUPS's own files and folders belong to root, group _lp.",
+			"Compare them with the same file on a Mac that works, and set the owner and group back to match.",
 			"If you edited cupsd.conf by hand, prefer changing settings in CUPS Settings, which keeps the file's permissions.",
-			"Restore the file's group by running: sudo chgrp _lp /etc/cups/cupsd.conf",
 		},
 		Severity: "error",
 	},
@@ -728,8 +728,12 @@ const maxVolumeBars = 60
 
 // buildVolume counts entries (oldest first) per bar from start to end, by
 // level. Bars start on whole steps of local time, so a day's bar starts at
-// midnight.
+// midnight. nil when end isn't after start, as for a zoom that ends before
+// the period begins: there is nothing to chart.
 func buildVolume(entries []LogEntry, start, end time.Time) *LogVolume {
+	if !end.After(start) {
+		return nil
+	}
 	step := volumeSteps[len(volumeSteps)-1]
 	for _, s := range volumeSteps {
 		if end.Sub(start) <= s*maxVolumeBars {
@@ -1063,6 +1067,12 @@ func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncate
 				}
 			}
 			return res
+		}
+		if q.ByKind {
+			// Summary lists the most frequent kinds, so keep those when
+			// cutting: least frequent first, as the newest are last in the
+			// timeline, and by when last seen among equals.
+			sort.SliceStable(rows, func(a, b int) bool { return rows[a].Count < rows[b].Count })
 		}
 		if len(rows) > maxLines {
 			rows = rows[len(rows)-maxLines:]

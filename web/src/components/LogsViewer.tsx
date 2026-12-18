@@ -53,11 +53,16 @@ const SCROLLED_DOWN_PX = 120;
 
 // Hidden kinds last for this browser tab's session, across the page's tabs.
 const HIDDEN_STORAGE_KEY = 'cups-webui.logs.hiddenKinds';
+// The server takes at most this many hidden kinds (maxLogHide in
+// internal/api/handlers.go); hiding one more lets the oldest show again.
+const MAX_HIDDEN_KINDS = 50;
 
 function loadHidden(): string[] {
   try {
     const stored = JSON.parse(window.sessionStorage.getItem(HIDDEN_STORAGE_KEY) ?? '[]');
-    if (Array.isArray(stored)) return stored.filter((k) => typeof k === 'string' && /^p[0-9a-f]{16}$/.test(k));
+    if (Array.isArray(stored)) {
+      return stored.filter((k) => typeof k === 'string' && /^p[0-9a-f]{16}$/.test(k)).slice(-MAX_HIDDEN_KINDS);
+    }
   } catch {
     // Storage blocked or garbled: nothing hidden.
   }
@@ -981,7 +986,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                       onJob={(j) => narrowTo(printerFilter, j)}
                       onHide={() => {
                         setOpenDetails((prev) => ({ ...prev, [id]: false }));
-                        changeHidden([...hiddenKinds.filter((k) => k !== kind), kind]);
+                        changeHidden([...hiddenKinds.filter((k) => k !== kind), kind].slice(-MAX_HIDDEN_KINDS));
                       }}
                     />
                   )}

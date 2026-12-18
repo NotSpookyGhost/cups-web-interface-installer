@@ -8,7 +8,7 @@
     } else {
       document.documentElement.classList.remove('dark');
     }
-  } catch (_) {
+  } catch {
     // Storage blocked: the app applies the theme once it starts.
   }
 })();

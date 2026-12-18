@@ -646,9 +646,18 @@ func TestBuildLogsResponseHideAndZoom(t *testing.T) {
 
 	// Hiding the requests' kind leaves them out of the list and the chart,
 	// not the counts; a timeline row names the same kind.
-	requests := all.Rows[0]
+	// Summary rows come least frequent first, so the page's newest-first
+	// order puts the most frequent at the top.
+	requests := all.Rows[len(all.Rows)-1]
 	if requests.Count != 20 {
-		t.Fatalf("first kind has %d lines, want the 20 requests", requests.Count)
+		t.Fatalf("last kind has %d lines, want the 20 requests", requests.Count)
+	}
+	// Cut to one row, Summary keeps the most frequent kind, though the
+	// others were seen later.
+	one := q
+	one.Lines = 1
+	if r := BuildLogsResponse(entries, one, since, false).Rows; len(r) != 1 || r[0].ID != requests.ID {
+		t.Errorf("one row: %+v; want the 20 requests", r)
 	}
 	if tl := groupRepeats(entries); tl[0].Kind != requests.ID {
 		t.Errorf("timeline row kind %s, want the summary row's ID %s", tl[0].Kind, requests.ID)
@@ -666,5 +675,12 @@ func TestBuildLogsResponseHideAndZoom(t *testing.T) {
 	zoom := BuildLogsResponse(entries, q, since, false)
 	if zoom.Matched != 1 || zoom.Summary.Total != 1 || !zoom.Volume.Start.After(at(-1)) {
 		t.Errorf("zoomed: %d matched, %d total, volume from %v; want the one job line", zoom.Matched, zoom.Summary.Total, zoom.Volume.Start)
+	}
+
+	// A zoom that ends before the period starts holds nothing, and has no
+	// chart, rather than failing.
+	q.From, q.To = time.Unix(10, 0), time.Unix(20, 0)
+	if empty := BuildLogsResponse(entries, q, since, false); empty.Matched != 0 || len(empty.Rows) != 0 || empty.Volume != nil {
+		t.Errorf("empty zoom: %d matched, %d rows, volume %v; want nothing", empty.Matched, len(empty.Rows), empty.Volume)
 	}
 }

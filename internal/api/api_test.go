@@ -750,6 +750,10 @@ func TestSystemLogsPeriod(t *testing.T) {
 	if z := getLogs(t, srv, fmt.Sprintf("lines=10&level=all&hours=1&group=1&from=%d&to=%d", future, future+60)); z.Matched != 0 {
 		t.Errorf("zoomed into the future: %d matched", z.Matched)
 	}
+	// A zoom that ends before the period starts is empty, not an error.
+	if z := getLogs(t, srv, "lines=10&level=all&hours=1&group=1&from=10&to=20"); z.Matched != 0 || z.Volume != nil {
+		t.Errorf("zoomed into 1970: %d matched, volume %v", z.Matched, z.Volume)
+	}
 
 	// row asks for one row's details; a row that's gone is 404.
 	row := grouped.Rows[len(grouped.Rows)-1]
