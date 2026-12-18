@@ -653,9 +653,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                 <div
                   key={id}
                   className={`transition-colors ${
-                    repeated
-                      ? 'bg-slate-50 hover:bg-slate-100/80 dark:bg-slate-900/40 dark:hover:bg-slate-700/30'
-                      : 'hover:bg-slate-50/70 dark:hover:bg-slate-700/25'
+                    repeated ? 'bg-slate-50 dark:bg-slate-900/40' : ''
                   } ${
                     hasDiag
                       ? isErrorDiag
@@ -672,7 +670,8 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                       if (window.getSelection()?.toString()) return;
                       toggleDetails(id);
                     }}
-                    className="py-3 px-4 flex flex-col md:grid md:grid-cols-[148px_84px_1fr_auto] md:items-start gap-2.5 md:gap-3 text-xs font-mono cursor-pointer"
+                    // group: the arrow and the "Details" hint react to hovering the line.
+                    className="group py-3 px-4 flex flex-col md:grid md:grid-cols-[148px_84px_1fr_auto] md:items-start gap-2.5 md:gap-3 text-xs font-mono cursor-pointer transition-colors hover:bg-slate-100 dark:hover:bg-slate-700/50"
                   >
                     <div
                       className="flex items-start gap-2 text-slate-500 dark:text-slate-400 shrink-0 select-none"
@@ -684,9 +683,9 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                         onClick={() => toggleDetails(id)}
                         aria-label={detailsOpen ? 'Hide details' : 'Show details'}
                         title={repeated ? 'Which printers and jobs, the lines themselves, and what came just before' : 'What came just before this line'}
-                        className="shrink-0 -ml-1 p-0.5 rounded text-slate-500 hover:text-slate-900 hover:bg-slate-200 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-600 cursor-pointer transition-colors"
+                        className="shrink-0 -ml-1 rounded text-slate-600 group-hover:text-slate-900 hover:bg-slate-200 dark:text-slate-300 dark:group-hover:text-white dark:hover:bg-slate-600 cursor-pointer transition-colors"
                       >
-                        <ChevronRight className={`h-3.5 w-3.5 transition-transform ${detailsOpen ? 'rotate-90' : ''}`} aria-hidden="true" />
+                        <ChevronRight className={`h-4 w-4 transition-transform ${detailsOpen ? 'rotate-90' : ''}`} aria-hidden="true" />
                       </button>
                       <span className="shrink-0 mt-0.5" aria-hidden="true">{icon}</span>
                       {stamp ? (
@@ -773,6 +772,24 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                       <span className="text-slate-800 dark:text-slate-200 break-words flex-1 font-mono text-xs leading-relaxed">
                         {entry.message}
                       </span>
+
+                      {/* For a repeated line, say what there is to see behind it. */}
+                      {repeated && (
+                        <button
+                          type="button"
+                          onClick={() => toggleDetails(id)}
+                          aria-expanded={detailsOpen}
+                          className="basis-full text-left font-sans text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                        >
+                          {detailsOpen
+                            ? 'Hide details'
+                            : printerCount > 1
+                              ? `See ${printerCount} printers ›`
+                              : jobCount > 1
+                                ? `See ${jobCount} jobs ›`
+                                : `See all ${count.toLocaleString()} ›`}
+                        </button>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-start justify-end gap-1.5">
@@ -796,6 +813,14 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                           )}
                         </button>
                       )}
+                      {/* Pointing at a line shows that it opens, as Datadog and Linear do. */}
+                      <span
+                        aria-hidden="true"
+                        className="hidden md:group-hover:inline-flex items-center gap-0.5 px-1 py-1 font-sans text-xs font-medium text-slate-600 dark:text-slate-300"
+                      >
+                        {detailsOpen ? 'Hide' : 'Details'}
+                        <ChevronRight className="h-3 w-3" aria-hidden="true" />
+                      </span>
                     </div>
                   </div>
 
