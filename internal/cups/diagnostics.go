@@ -412,6 +412,14 @@ func logRepeatKey(e LogEntry) string {
 	return e.Level + "\x00" + e.JobID + "\x00" + msg
 }
 
+// logPatternKeyOf is e's pattern key, worked out if it wasn't when parsed.
+func logPatternKeyOf(e LogEntry) string {
+	if e.patternKey != "" {
+		return e.patternKey
+	}
+	return logPatternKey(e)
+}
+
 // logPatternKey is what all entries of one kind share, wherever they are in
 // the log: the repeat key without the job, so "[Job 80] The printer is not
 // responding." and the same line of job 81 are one kind.
@@ -472,7 +480,7 @@ func groupEntries(entries []LogEntry, byKind bool) []LogRow {
 				starts[start]++
 			}
 			ri = len(rows)
-			rows = append(rows, LogRow{ID: id, FirstRawDate: e.RawDate})
+			rows = append(rows, LogRow{ID: id, Kind: logRowID("p", logPatternKeyOf(e)), FirstRawDate: e.RawDate})
 			rowOf[key] = ri
 			seen[ri] = map[string]bool{}
 		}
@@ -551,6 +559,62 @@ func printerPathPlaceholder(m string) string {
 		break
 	}
 	return "/printers/‹printer›" + name[end:]
+}
+
+// logKindID names an entry's kind (logPatternKey): the ID of its Summary
+// row, and what LogQuery.Hide lists.
+func logKindID(e LogEntry) string {
+	key := e.patternKey
+	if key == "" {
+		key = logPatternKey(e)
+	}
+	return logRowID("p", key)
+}
+
+// volumeSteps are the bar widths the volume chart picks from: the first
+// that keeps it to maxVolumeBars bars.
+var volumeSteps = []time.Duration{
+	time.Minute, 2 * time.Minute, 5 * time.Minute, 10 * time.Minute, 15 * time.Minute, 30 * time.Minute,
+	time.Hour, 2 * time.Hour, 3 * time.Hour, 6 * time.Hour, 12 * time.Hour, 24 * time.Hour,
+}
+
+const maxVolumeBars = 60
+
+// buildVolume counts entries (oldest first) per bar from start to end, by
+// level. Bars start on whole steps of local time, so a day's bar starts at
+// midnight.
+func buildVolume(entries []LogEntry, start, end time.Time) *LogVolume {
+	step := volumeSteps[len(volumeSteps)-1]
+	for _, s := range volumeSteps {
+		if end.Sub(start) <= s*maxVolumeBars {
+			step = s
+			break
+		}
+	}
+	_, offset := start.Zone()
+	off := time.Duration(offset) * time.Second
+	first := start.Add(off).Truncate(step).Add(-off)
+	n := int(end.Sub(first)/step) + 1
+	if n > maxVolumeBars+1 {
+		n = maxVolumeBars + 1
+	}
+	v := &LogVolume{Start: first, StepSeconds: int(step / time.Second),
+		Errors: make([]int, n), Warnings: make([]int, n), Other: make([]int, n)}
+	for _, e := range entries {
+		i := int(e.Timestamp.Sub(first) / step)
+		if i < 0 || i >= n {
+			continue
+		}
+		switch e.Level {
+		case "error":
+			v.Errors[i]++
+		case "warn", "warning":
+			v.Warnings[i]++
+		default:
+			v.Other[i]++
+		}
+	}
+	return v
 }
 
 // logRowID hashes parts into a row ID: kind, then 16 hex digits.
@@ -727,10 +791,24 @@ func filterAndLimit(entries []LogEntry, maxLines int, levelFilter string) []LogE
 func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncated bool) *LogsResponse {
 	// The printer and job narrow the scope like the period does, so the counts
 	// and causes describe that printer or job, not the whole server.
+	// From and To zoom into part of the period, as a click on the volume
+	// chart does.
+	if q.From.After(since) {
+		since = q.From
+	}
 	inScope := func(e LogEntry) bool {
 		return !e.Timestamp.IsZero() && !e.Timestamp.Before(since) &&
+			(q.To.IsZero() || e.Timestamp.Before(q.To)) &&
 			(q.Printer == "" || strings.EqualFold(e.Printer, q.Printer)) &&
 			(q.Job == "" || e.JobID == q.Job)
+	}
+	// Hidden kinds leave the list and the volume chart, not the counts.
+	hidden := map[string]bool{}
+	for _, k := range q.Hide {
+		hidden[k] = true
+	}
+	isHidden := func(e LogEntry) bool {
+		return len(hidden) > 0 && hidden[logKindID(e)]
 	}
 	var inPeriod []LogEntry
 	for _, e := range entries {
@@ -794,6 +872,7 @@ func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncate
 	search := strings.ToLower(strings.TrimSpace(q.Search))
 	var matched []LogEntry
 	var matchedAt []int // where each matched entry is in entries
+	hiddenCount := 0
 	for i, e := range entries {
 		if !inScope(e) {
 			continue
@@ -807,6 +886,10 @@ func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncate
 		if search != "" && !entryContains(e, search) {
 			continue
 		}
+		if isHidden(e) {
+			hiddenCount++
+			continue
+		}
 		matched = append(matched, e)
 		matchedAt = append(matchedAt, i)
 	}
@@ -817,7 +900,7 @@ func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncate
 	}
 	if q.Group {
 		rows := groupEntries(matched, q.ByKind)
-		res := &LogsResponse{Entries: []LogEntry{}, Matched: len(matched), MatchedRows: len(rows), Summary: summary}
+		res := &LogsResponse{Entries: []LogEntry{}, Matched: len(matched), MatchedRows: len(rows), Hidden: hiddenCount, Summary: summary}
 		if q.Row != "" {
 			for _, r := range rows {
 				if r.ID == q.Row {
@@ -831,6 +914,12 @@ func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncate
 			rows = rows[len(rows)-maxLines:]
 		}
 		res.Rows = rows
+		// The chart shows what the list holds, over the whole scope.
+		end := q.To
+		if end.IsZero() {
+			end = time.Now()
+		}
+		res.Volume = buildVolume(matched, since, end)
 		return res
 	}
 	list := matched
@@ -840,7 +929,7 @@ func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncate
 	if list == nil {
 		list = []LogEntry{}
 	}
-	return &LogsResponse{Entries: list, Matched: len(matched), Summary: summary}
+	return &LogsResponse{Entries: list, Matched: len(matched), Hidden: hiddenCount, Summary: summary}
 }
 
 // entryContains reports whether lowered (already lower case) appears in the

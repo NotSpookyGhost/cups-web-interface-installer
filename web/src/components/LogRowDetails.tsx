@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { apiClient, type LogsQuery } from '../api/client';
 import type { LogRowDetail, LogValueCount } from '../types/cups';
 import { formatLogLine, formatLogRow } from '../utils/logExport';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, EyeOff } from 'lucide-react';
 
 interface LogRowDetailsProps {
   /** The list's filters, which decide what the row holds. */
@@ -14,6 +14,8 @@ interface LogRowDetailsProps {
   withPrinter: boolean;
   onPrinter: (printer: string) => void;
   onJob: (job: string) => void;
+  /** Hides every line of this row's kind, to clear noise out of the way. */
+  onHide: () => void;
 }
 
 /**
@@ -21,7 +23,7 @@ interface LogRowDetailsProps {
  * its own lines, and the log lines just before it, which often show what set
  * it off.
  */
-export const LogRowDetails: React.FC<LogRowDetailsProps> = ({ filters, rowId, count, withPrinter, onPrinter, onJob }) => {
+export const LogRowDetails: React.FC<LogRowDetailsProps> = ({ filters, rowId, count, withPrinter, onPrinter, onJob, onHide }) => {
   const [detail, setDetail] = useState<LogRowDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,6 +55,17 @@ export const LogRowDetails: React.FC<LogRowDetailsProps> = ({ filters, rowId, co
         <p className="text-slate-500 dark:text-slate-400">Reading the log…</p>
       ) : (
         <>
+          <div className="flex justify-end -mb-2">
+            <button
+              type="button"
+              onClick={onHide}
+              title="Leave lines like this out of the list and the chart until you show them again. The counts above still include them."
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer transition-colors"
+            >
+              <EyeOff className="h-3 w-3" aria-hidden="true" />
+              Hide lines like this
+            </button>
+          </div>
           {repeated && detail.printer_count > 0 && (
             <ValueList label="Printers" values={detail.printers} total={detail.printer_count} onPick={onPrinter} describe={(v) => v} />
           )}

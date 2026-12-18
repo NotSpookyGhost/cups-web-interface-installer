@@ -606,3 +606,58 @@ func TestPrinterPathPlaceholder(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildLogsResponseHideAndZoom(t *testing.T) {
+	now := time.Now().Add(-2 * time.Hour).Truncate(time.Hour)
+	at := func(m int) time.Time { return now.Add(time.Duration(m) * time.Minute) }
+	var b strings.Builder
+	for i := 0; i < 20; i++ {
+		b.WriteString(logLine("E", at(i), fmt.Sprintf("[Client %d] Returning IPP client-error-not-possible for CUPS-Add-Modify-Printer (ipp://localhost:631/printers/Q%d) from localhost.", i, i)))
+	}
+	b.WriteString(logLine("E", at(30), "[Job 7] The printer is not responding."))
+	b.WriteString(logLine("W", at(90), "Something to warn about"))
+	entries := ParseLogEntries(b.String())
+	since := now.Add(-time.Hour)
+	q := LogQuery{Lines: 100, Level: "all", Hours: 24, Group: true, ByKind: true}
+
+	all := BuildLogsResponse(entries, q, since, false)
+	if len(all.Rows) != 3 || all.Volume == nil {
+		t.Fatalf("%d rows, volume %v; want 3 kinds and a volume", len(all.Rows), all.Volume)
+	}
+	sum := func(xs []int) (n int) {
+		for _, x := range xs {
+			n += x
+		}
+		return n
+	}
+	if sum(all.Volume.Errors) != 21 || sum(all.Volume.Warnings) != 1 {
+		t.Errorf("volume: %d errors, %d warnings; want 21 and 1", sum(all.Volume.Errors), sum(all.Volume.Warnings))
+	}
+	if n := len(all.Volume.Errors); n > maxVolumeBars+1 || all.Volume.StepSeconds < 60 {
+		t.Errorf("%d bars of %ds", n, all.Volume.StepSeconds)
+	}
+
+	// Hiding the requests' kind leaves them out of the list and the chart,
+	// not the counts; a timeline row names the same kind.
+	requests := all.Rows[0]
+	if requests.Count != 20 {
+		t.Fatalf("first kind has %d lines, want the 20 requests", requests.Count)
+	}
+	if tl := groupRepeats(entries); tl[0].Kind != requests.ID {
+		t.Errorf("timeline row kind %s, want the summary row's ID %s", tl[0].Kind, requests.ID)
+	}
+	q.Hide = []string{requests.ID}
+	hid := BuildLogsResponse(entries, q, since, false)
+	if len(hid.Rows) != 2 || hid.Hidden != 20 || hid.Summary.Errors != 21 || sum(hid.Volume.Errors) != 1 {
+		t.Errorf("hidden: %d rows, %d hidden, %d errors counted, %d charted; want 2, 20, 21, 1",
+			len(hid.Rows), hid.Hidden, hid.Summary.Errors, sum(hid.Volume.Errors))
+	}
+
+	// From and To zoom into part of the period, counts included.
+	q.Hide = nil
+	q.From, q.To = at(25), at(60)
+	zoom := BuildLogsResponse(entries, q, since, false)
+	if zoom.Matched != 1 || zoom.Summary.Total != 1 || !zoom.Volume.Start.After(at(-1)) {
+		t.Errorf("zoomed: %d matched, %d total, volume from %v; want the one job line", zoom.Matched, zoom.Summary.Total, zoom.Volume.Start)
+	}
+}

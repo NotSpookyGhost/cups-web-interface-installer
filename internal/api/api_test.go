@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"github.com/PaperCutSoftware/cups-web-interface/internal/cups"
 	"io"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 const testSecretToken = "test-token-1234567890"
@@ -739,6 +741,16 @@ func TestSystemLogsPeriod(t *testing.T) {
 			len(grouped.Rows), grouped.MatchedRows, len(grouped.Entries), all.Matched)
 	}
 
+	// hide leaves a kind out; from and to zoom in.
+	hid := getLogs(t, srv, "lines=1000&level=all&hours=1&group=1&hide="+grouped.Rows[0].Kind)
+	if hid.Hidden == 0 || hid.Matched+hid.Hidden != grouped.Matched || hid.Volume == nil {
+		t.Errorf("hide: %d matched + %d hidden, want %d, and a volume", hid.Matched, hid.Hidden, grouped.Matched)
+	}
+	future := time.Now().Add(time.Hour).Unix()
+	if z := getLogs(t, srv, fmt.Sprintf("lines=10&level=all&hours=1&group=1&from=%d&to=%d", future, future+60)); z.Matched != 0 {
+		t.Errorf("zoomed into the future: %d matched", z.Matched)
+	}
+
 	// row asks for one row's details; a row that's gone is 404.
 	row := grouped.Rows[len(grouped.Rows)-1]
 	detail := getLogs(t, srv, "lines=1000&level=all&hours=1&group=1&row="+row.ID)
@@ -762,7 +774,8 @@ func TestSystemLogsPeriod(t *testing.T) {
 
 	for _, bad := range []string{"cause=Filter%20Failed", "cause=a%3Bb", "q=" + strings.Repeat("x", 201),
 		"printer=a%20b", "printer=a%2Fb", "job=12a", "job=-1", "job=12345678901",
-		"group=1&row=x", "group=1&row=R0000000000000000", "row=r0000000000000000", "group=2&row=p0000000000000000"} {
+		"group=1&row=x", "group=1&row=R0000000000000000", "row=r0000000000000000", "group=2&row=p0000000000000000",
+		"hide=r0000000000000000", "hide=p0000000000000000,x", "from=10", "from=20&to=10", "from=a&to=b"} {
 		req := newTestReq(srv, "GET", "/api/v1/system/logs?"+bad, nil)
 		w := httptest.NewRecorder()
 		srv.Handler().ServeHTTP(w, req)

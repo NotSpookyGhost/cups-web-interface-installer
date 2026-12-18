@@ -61,6 +61,8 @@ export interface LogSummary {
 export interface LogRow {
   /** Names the row from one request to the next, to ask for its details. */
   id: string;
+  /** Names the kind of the row's lines, to hide them (LogsQuery.hide). */
+  kind: string;
   /** The newest entry of the run. */
   entry: LogEntry;
   /** 1 for an entry that doesn't repeat. */
@@ -79,6 +81,16 @@ export interface LogRow {
   job_count?: number;
   /** When grouped by kind: how many runs the entries make, so how often it came back. */
   bursts?: number;
+}
+
+/** Entries logged per stretch of time: bar i covers step_seconds from start + i × step_seconds. */
+export interface LogVolume {
+  start: string;
+  step_seconds: number;
+  errors: number[];
+  warnings: number[];
+  /** Info and debug entries. */
+  other: number[];
 }
 
 /** How many of a row's entries name one printer or job. */
@@ -112,6 +124,10 @@ export interface LogsResponse {
   rows?: LogRow[];
   /** When grouped: how many rows the matching entries make. */
   matched_rows?: number;
+  /** How many matching entries the hidden kinds left out. */
+  hidden?: number;
+  /** When grouped: the matching entries over time, by level, hidden kinds left out. */
+  volume?: LogVolume;
   /** When a row's details were asked for (LogsQuery.row). */
   detail?: LogRowDetail;
   summary: LogSummary;

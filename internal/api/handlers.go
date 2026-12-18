@@ -652,6 +652,33 @@ func (s *Server) handleGetSystemLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// from and to (Unix seconds) zoom into part of the period; hide lists
+	// kinds to leave out.
+	var from, to time.Time
+	if fStr, tStr := r.URL.Query().Get("from"), r.URL.Query().Get("to"); fStr != "" || tStr != "" {
+		f, errF := strconv.ParseInt(fStr, 10, 64)
+		t, errT := strconv.ParseInt(tStr, 10, 64)
+		if errF != nil || errT != nil || f <= 0 || t <= f {
+			writeError(w, http.StatusBadRequest, "from and to must be Unix times, from before to")
+			return
+		}
+		from, to = time.Unix(f, 0), time.Unix(t, 0)
+	}
+	var hide []string
+	if h := r.URL.Query().Get("hide"); h != "" {
+		hide = strings.Split(h, ",")
+		if len(hide) > maxLogHide {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("at most %d kinds can be hidden", maxLogHide))
+			return
+		}
+		for _, k := range hide {
+			if !logKindID.MatchString(k) {
+				writeError(w, http.StatusBadRequest, "invalid kind to hide")
+				return
+			}
+		}
+	}
+
 	logs, err := s.adapter.GetLogs(cups.LogQuery{
 		Lines:   lines,
 		Level:   level,
@@ -661,6 +688,9 @@ func (s *Server) handleGetSystemLogs(w http.ResponseWriter, r *http.Request) {
 		Search:  search,
 		Cause:   cause,
 		// group=1 lists rows of repeated entries, as the logs page shows them.
+		From:   from,
+		To:     to,
+		Hide:   hide,
 		Group:  group,
 		ByKind: groupBy == "kind",
 		Row:    row,
@@ -680,7 +710,11 @@ const (
 	defaultLogHours = 24
 	maxLogHours     = 30 * 24
 	maxLogSearchLen = 200
+	maxLogHide      = 50
 )
+
+// logKindID is the form of a kind of log entry (LogRow.Kind).
+var logKindID = regexp.MustCompile(`^p[0-9a-f]{16}$`)
 
 // logCauseCode is the form of a diagnostic code, such as "filter_failed".
 var logCauseCode = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)

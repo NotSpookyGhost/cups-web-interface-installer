@@ -29,6 +29,11 @@ export interface LogsQuery {
   group?: boolean;
   /** With group: one row for every entry of a kind, wherever it is, not runs of repeats. */
   byKind?: boolean;
+  /** Zoom into part of the period, in Unix seconds. */
+  from?: number;
+  to?: number;
+  /** Kinds of lines (LogRow.kind) to leave out of the list and the chart. */
+  hide?: string[];
   /** With group: the details of the row with this ID instead of the list. */
   row?: string;
 }
@@ -383,7 +388,7 @@ export const api = {
    * the whole period, not only the entries it returns.
    */
   async getLogs(query: LogsQuery): Promise<LogsResponse> {
-    const { lines = 100, level = 'all', hours = 24, search, cause, printer, job, group, byKind, row } = query;
+    const { lines = 100, level = 'all', hours = 24, search, cause, printer, job, group, byKind, row, from, to, hide } = query;
     const params = new URLSearchParams({ lines: String(lines), level, hours: String(hours) });
     if (search) params.set('q', search);
     if (cause) params.set('cause', cause);
@@ -391,6 +396,11 @@ export const api = {
     if (job) params.set('job', job);
     if (group) params.set('group', byKind ? 'kind' : '1');
     if (row) params.set('row', row);
+    if (from && to) {
+      params.set('from', String(Math.floor(from)));
+      params.set('to', String(Math.ceil(to)));
+    }
+    if (hide?.length) params.set('hide', hide.join(','));
     const res = await apiFetch(`${API_BASE}/system/logs?${params}`);
     return handleResponse<LogsResponse>(res);
   },

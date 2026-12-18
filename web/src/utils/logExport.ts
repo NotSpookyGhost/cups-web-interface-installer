@@ -32,6 +32,10 @@ export interface LogExportScope {
   search: string;
   /** The root-cause chip's title, or empty. */
   cause: string;
+  /** The stretch of time zoomed into, as the page names it, or empty. */
+  range?: string;
+  /** How many kinds of lines were hidden. */
+  hiddenKinds?: number;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -74,6 +78,10 @@ export function buildLogExport(
   if (scope.level) field('Level', scope.level);
   if (scope.search) field('Search', `"${scope.search}"`);
   if (scope.cause) field('Cause', scope.cause);
+  if (scope.range) field('Time', scope.range);
+  if (scope.hiddenKinds) {
+    field('Hidden', `${scope.hiddenKinds} kind${scope.hiddenKinds === 1 ? '' : 's'} of line, ${(data.hidden ?? 0).toLocaleString()} lines`);
+  }
   const listed = data.entries.length;
   field(
     'Entries',

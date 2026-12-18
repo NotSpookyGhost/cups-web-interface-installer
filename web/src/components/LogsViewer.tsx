@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { apiClient, type LogsQuery } from '../api/client';
 import { LogRowDetails } from './LogRowDetails';
+import { LogVolumeChart } from './LogVolumeChart';
 import { Select } from './Select';
 import {
   SearchField,
@@ -10,7 +11,7 @@ import {
   toolbarButtonClass,
   type SegmentOption,
 } from './Toolbar';
-import type { LogRow, LogSummary } from '../types/cups';
+import type { LogRow, LogSummary, LogVolume } from '../types/cups';
 import { buildLogExport, downloadText, formatLogRow, logExportFileName } from '../utils/logExport';
 import {
   LOG_LEVEL_LABEL,
@@ -49,6 +50,28 @@ const SEARCH_DELAY_MS = 250;
 const LINE_STEPS = [100, 250, 500, 1000];
 // Scrolled this far past the top of the list counts as reading further down.
 const SCROLLED_DOWN_PX = 120;
+
+// Hidden kinds last for this browser tab's session, across the page's tabs.
+const HIDDEN_STORAGE_KEY = 'cups-webui.logs.hiddenKinds';
+
+function loadHidden(): string[] {
+  try {
+    const stored = JSON.parse(window.sessionStorage.getItem(HIDDEN_STORAGE_KEY) ?? '[]');
+    if (Array.isArray(stored)) return stored.filter((k) => typeof k === 'string' && /^p[0-9a-f]{16}$/.test(k));
+  } catch {
+    // Storage blocked or garbled: nothing hidden.
+  }
+  return [];
+}
+
+/** "17 Dec, 21:00 – 21:30", for a stretch of time in Unix seconds. */
+function formatRange(from: number, to: number): string {
+  const a = new Date(from * 1000);
+  const b = new Date(to * 1000);
+  const day: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
+  const time: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' };
+  return `${a.toLocaleString(undefined, day)} – ${b.toLocaleString(undefined, a.toDateString() === b.toDateString() ? time : day)}`;
+}
 
 function loadPeriod(): number {
   try {
@@ -126,6 +149,22 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
   // Timeline lists runs of repeats as they happened; Summary folds each kind
   // of entry into one row, most frequent first.
   const [summaryView, setSummaryView] = useState<boolean>(false);
+  // Kinds of lines hidden as noise, and the stretch of time zoomed into
+  // from the volume chart (Unix seconds), or null for the whole period.
+  const [hiddenKinds, setHiddenKinds] = useState<string[]>(loadHidden);
+  const [range, setRange] = useState<{ from: number; to: number } | null>(null);
+  const [volume, setVolume] = useState<LogVolume | null>(null);
+  const [hiddenCount, setHiddenCount] = useState<number>(0);
+
+  const changeHidden = (kinds: string[]) => {
+    setHiddenKinds(kinds);
+    setLineCount(LINE_STEPS[0]);
+    try {
+      window.sessionStorage.setItem(HIDDEN_STORAGE_KEY, JSON.stringify(kinds));
+    } catch {
+      // Storage blocked: hidden until the page is reloaded.
+    }
+  };
 
   // What the list shows, apart from its length; a row's details read the same.
   const filters = useMemo<LogsQuery>(
@@ -137,8 +176,11 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
       printer: printerFilter,
       job: jobFilter,
       byKind: summaryView,
+      from: range?.from,
+      to: range?.to,
+      hide: hiddenKinds,
     }),
-    [levelFilter, periodHours, appliedSearch, causeFilter, printerFilter, jobFilter, summaryView],
+    [levelFilter, periodHours, appliedSearch, causeFilter, printerFilter, jobFilter, summaryView, range, hiddenKinds],
   );
 
   // While you read, Live keeps asking but doesn't change the list: it only
@@ -164,6 +206,8 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
       setMatched(data.matched);
       setSummary(data.summary);
       setLogLevel(data.log_level ?? '');
+      setVolume(data.volume ?? null);
+      setHiddenCount(data.hidden ?? 0);
       // A cause that no longer occurs in the period has no chip to turn it off.
       if (causeFilter && !data.summary.categories.some((c) => c.code === causeFilter)) {
         setCauseFilter('');
@@ -267,15 +311,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
     setDownloading(true);
     try {
       const [data, status] = await Promise.all([
-        apiClient.getLogs({
-          lines: LINE_STEPS[LINE_STEPS.length - 1],
-          level: levelFilter,
-          hours: periodHours,
-          search: appliedSearch,
-          cause: causeFilter,
-          printer: printerFilter,
-          job: jobFilter,
-        }),
+        apiClient.getLogs({ ...filters, byKind: false, lines: LINE_STEPS[LINE_STEPS.length - 1] }),
         // The versions are a courtesy: export without them rather than fail.
         apiClient.getSystemStatus().catch(() => null),
       ]);
@@ -285,6 +321,8 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
         level: levelFilter === 'all' ? '' : (LEVEL_LABELS[levelFilter] ?? levelFilter),
         search: appliedSearch,
         cause: data.summary.categories.find((c) => c.code === causeFilter)?.title ?? causeFilter,
+        range: range ? formatRange(range.from, range.to) : '',
+        hiddenKinds: hiddenKinds.length,
       };
       downloadText(logExportFileName(scope), buildLogExport(data, scope, status));
     } catch (err: any) {
@@ -302,6 +340,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
 
   const changePeriod = (hours: number) => {
     setPeriodHours(hours);
+    setRange(null);
     setLineCount(LINE_STEPS[0]);
     try {
       window.localStorage.setItem(PERIOD_STORAGE_KEY, String(hours));
@@ -498,7 +537,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
             </p>
 
           {/* The queue or job the page is narrowed to; each chip widens it again. */}
-          {(printerFilter || jobFilter) && (
+          {(printerFilter || jobFilter || range) && (
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-semibold text-slate-600 dark:text-slate-300">Showing only</span>
               {printerFilter && (
@@ -513,6 +552,16 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                   label={`Job #${jobFilter}`}
                   clearLabel={printerFilter ? `Show every job on ${printerFilter}` : 'Show logs of every job'}
                   onClear={() => narrowTo(printerFilter, '')}
+                />
+              )}
+              {range && (
+                <ScopeChip
+                  label={formatRange(range.from, range.to)}
+                  clearLabel={`Show the whole of the last ${periodLabel}`}
+                  onClear={() => {
+                    setRange(null);
+                    setLineCount(LINE_STEPS[0]);
+                  }}
                 />
               )}
             </div>
@@ -589,6 +638,16 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
           )}
         </TableToolbar>
 
+        {volume && (
+          <LogVolumeChart
+            volume={volume}
+            onPick={(from, to) => {
+              setRange({ from, to });
+              setLineCount(LINE_STEPS[0]);
+            }}
+          />
+        )}
+
         {/* What the list holds, and the actions on it */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300">
           <span aria-live="polite">
@@ -601,6 +660,22 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                   // Repeats fold into rows: say how many, when that's fewer.
                   (rows.length < entriesShown ? ` in ${rows.length.toLocaleString()} rows` : ''))}
             {summary?.truncated && ' (the log is too large to read in full, so the counts may be higher)'}
+            {/* Hidden noise stays one click from coming back. */}
+            {hiddenKinds.length > 0 && (
+              <>
+                {` · ${hiddenKinds.length} kind${hiddenKinds.length === 1 ? '' : 's'} hidden`}
+                {hiddenCount > 0 && ` (${hiddenCount.toLocaleString()} lines)`}
+                {' · '}
+                <button
+                  type="button"
+                  onClick={() => changeHidden([])}
+                  style={{ fontFamily: 'inherit' }}
+                  className="font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                >
+                  Show
+                </button>
+              </>
+            )}
           </span>
           <div className="flex items-center gap-1">
           <button
@@ -666,7 +741,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
               )}
             </div>
           ) : (
-            rows.map(({ id, entry, count, first_raw_date: firstRawDate, printers = [], printer_count: printerCount = 0, job_count: jobCount = 0, bursts = 0, pattern }, idx) => {
+            rows.map(({ id, entry, count, first_raw_date: firstRawDate, printers = [], printer_count: printerCount = 0, job_count: jobCount = 0, bursts = 0, pattern, kind }, idx) => {
               const hasDiag = !!entry.diagnostic;
               const isExpanded = !!expandedDiagnostics[id];
               const detailsOpen = !!openDetails[id];
@@ -877,6 +952,10 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                       withPrinter={!printerFilter}
                       onPrinter={(p) => narrowTo(p, '')}
                       onJob={(j) => narrowTo(printerFilter, j)}
+                      onHide={() => {
+                        setOpenDetails((prev) => ({ ...prev, [id]: false }));
+                        changeHidden([...hiddenKinds.filter((k) => k !== kind), kind]);
+                      }}
                     />
                   )}
 

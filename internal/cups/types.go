@@ -53,6 +53,9 @@ type LogRow struct {
 	// ID names the row from one request to the next, for asking for its
 	// details (LogQuery.Row).
 	ID string `json:"id"`
+	// Kind names the kind of the row's entries (the ID of its Summary row),
+	// for hiding it (LogQuery.Hide).
+	Kind string `json:"kind"`
 	// Entry is the newest entry of the run.
 	Entry LogEntry `json:"entry"`
 	// Count is how many entries the row holds; 1 for an entry that doesn't repeat.
@@ -75,6 +78,17 @@ type LogRow struct {
 
 	// members are the indexes of the row's entries in the list grouped.
 	members []int
+}
+
+// LogVolume counts log entries per stretch of time: bar i covers
+// StepSeconds from Start + i*StepSeconds.
+type LogVolume struct {
+	Start       time.Time `json:"start"`
+	StepSeconds int       `json:"step_seconds"`
+	Errors      []int     `json:"errors"`
+	Warnings    []int     `json:"warnings"`
+	// Other counts info and debug entries.
+	Other []int `json:"other"`
 }
 
 // LogValueCount is how many of a row's entries name one printer or job.
@@ -153,6 +167,12 @@ type LogQuery struct {
 	// ByKind, when grouping, folds every entry of one kind into one row,
 	// whatever its job or wherever it is in the period, not just runs.
 	ByKind bool
+	// From and To, when set, narrow the period to the entries at or after
+	// From and before To, as a click on the volume chart does.
+	From, To time.Time
+	// Hide lists kinds (LogRow.Kind) to leave out of the list and the volume
+	// chart; the counts still include them.
+	Hide []string
 	// Row, when grouping, asks for the details of the row with this ID
 	// (LogsResponse.Detail) instead of the list.
 	Row string
@@ -171,7 +191,12 @@ type LogsResponse struct {
 	// the JSON when there are none, as is MatchedRows.
 	Rows []LogRow `json:"rows,omitempty"`
 	// MatchedRows is how many rows the matching entries make, when grouping.
-	MatchedRows int        `json:"matched_rows,omitempty"`
+	MatchedRows int `json:"matched_rows,omitempty"`
+	// Hidden is how many entries matching the query LogQuery.Hide left out.
+	Hidden int `json:"hidden,omitempty"`
+	// Volume, when grouping, counts the matching entries (as listed, hidden
+	// kinds left out) over time, by level, for the page's chart.
+	Volume *LogVolume `json:"volume,omitempty"`
 	// Detail is what is behind the row LogQuery.Row asked for; nil when that
 	// row is no longer in the list, and then Rows is empty too.
 	Detail  *LogRowDetail `json:"detail,omitempty"`
