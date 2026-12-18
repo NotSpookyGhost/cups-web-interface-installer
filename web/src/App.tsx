@@ -12,6 +12,7 @@ import { FleetAuditModal } from './components/FleetAuditModal';
 import { AddPrinterModal } from './components/AddPrinterModal';
 import { ServerSettingsModal } from './components/ServerSettingsModal';
 import { LogsViewer } from './components/LogsViewer';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { logPeriodCovering } from './utils/format';
 import {
   Printer as PrinterIcon,
@@ -465,6 +466,8 @@ export function App() {
         {/* Tab 1: Printers & Queues Table View */}
         {activeTab === 'printers' && (
           <div id="tabpanel-printers" role="tabpanel" aria-labelledby="tab-printers" className="space-y-4">
+            <ErrorBoundary where="the Printers tab">
+            <div className="space-y-4">
             {rosettaRiskCount > 0 && (
               <p className="text-sm text-slate-600 dark:text-slate-300">
                 <span className="font-semibold text-amber-600 dark:text-amber-400">
@@ -522,12 +525,16 @@ export function App() {
                 onViewLogs={(p) => openLogs({ printer: p.name })}
               />
             )}
+            </div>
+          </ErrorBoundary>
           </div>
         )}
 
         {/* Tab 2: Print Jobs & Document Queue */}
         {activeTab === 'jobs' && (
           <div id="tabpanel-jobs" role="tabpanel" aria-labelledby="tab-jobs" className="space-y-4">
+            <ErrorBoundary where="the Print Jobs tab">
+            <div className="space-y-4">
             <JobQueueTable
               activeJobs={activeJobs}
               completedJobs={completedJobs}
@@ -541,12 +548,15 @@ export function App() {
                 openLogs({ job: job.id, minPeriodHours: logPeriodCovering(job.submitted_at) })
               }
             />
+            </div>
+          </ErrorBoundary>
           </div>
         )}
 
         {/* Tab 3: System Logs & Intelligent Diagnostics Engine */}
         {activeTab === 'logs' && (
           <div id="tabpanel-logs" role="tabpanel" aria-labelledby="tab-logs">
+            <ErrorBoundary key={logsScopeKey} where="the Logs tab">
             <LogsViewer
               key={logsScopeKey}
               initialPrinter={logsScope.printer}
@@ -557,6 +567,7 @@ export function App() {
                 setIsServerSettingsOpen(true);
               }}
             />
+            </ErrorBoundary>
           </div>
         )}
 
