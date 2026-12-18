@@ -46,7 +46,8 @@ export const LogVolumeChart: React.FC<LogVolumeChartProps> = ({ volume, onPick }
     return { when, counts: `${plural(b.errors, 'error')} · ${plural(b.warnings, 'warning')} · ${b.other.toLocaleString()} other` };
   };
 
-  const hovered = hover !== null ? describe(hover) : null;
+  // A zoom swaps in fewer bars under a still mouse: forget a hover past the end.
+  const hovered = hover !== null && hover < bars.length ? describe(hover) : null;
   return (
     <div className="px-4 pt-3 pb-2 border-b border-slate-200 dark:border-slate-700">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5 text-xs text-slate-600 dark:text-slate-300">
@@ -64,7 +65,7 @@ export const LogVolumeChart: React.FC<LogVolumeChartProps> = ({ volume, onPick }
 
       <div className="relative">
         {/* The tooltip sits above the bar it describes, kept inside the chart. */}
-        {hovered && hover !== null && (
+        {hovered && hover !== null && hover < bars.length && (
           <div
             role="status"
             className="absolute bottom-full mb-1 z-10 px-2 py-1 rounded-md bg-slate-900 text-white dark:bg-white dark:text-slate-900 text-xs whitespace-nowrap shadow-md pointer-events-none"

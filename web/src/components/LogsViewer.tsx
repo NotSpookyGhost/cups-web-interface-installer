@@ -640,6 +640,8 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
 
         {volume && (
           <LogVolumeChart
+            // New bars after a zoom or a new period: start without a hover.
+            key={`${volume.start}/${volume.step_seconds}`}
             volume={volume}
             onPick={(from, to) => {
               setRange({ from, to });
