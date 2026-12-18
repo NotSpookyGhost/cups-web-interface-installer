@@ -562,6 +562,14 @@ export function App() {
               initialPrinter={logsScope.printer}
               initialJob={logsScope.job}
               minPeriodHours={logsScope.minPeriodHours}
+              liveStatus={(printer, job) => {
+                if (job) {
+                  const j = [...activeJobs, ...completedJobs].find((x) => x.id === job);
+                  return j ? { name: `Job #${j.id}${j.printer ? ` on ${j.printer}` : ''}`, state: j.state, reason: j.state_reason } : null;
+                }
+                const p = printers.find((x) => x.name.toLowerCase() === printer.toLowerCase());
+                return p ? { name: `Printer ${p.name}`, state: p.state, reason: p.state_message || undefined } : null;
+              }}
               onOpenServerSettings={() => {
                 setServerSettingsFocus('log_level');
                 setIsServerSettingsOpen(true);

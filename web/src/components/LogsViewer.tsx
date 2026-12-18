@@ -83,6 +83,16 @@ function loadPeriod(): number {
   return DEFAULT_PERIOD_HOURS;
 }
 
+/** What CUPS says right now about the job or printer the page is narrowed to. */
+export interface LiveScopeStatus {
+  /** "Job #84 on Office" or "Printer Office". */
+  name: string;
+  /** CUPS's state, such as "pending" or "stopped". */
+  state: string;
+  /** Why, in CUPS's words, when it says. */
+  reason?: string;
+}
+
 interface LogsViewerProps {
   /** Opens the CUPS Settings dialog, where debug logging is switched on or off. */
   onOpenServerSettings?: () => void;
@@ -95,6 +105,11 @@ interface LogsViewerProps {
    * remembered period is kept; this one isn't remembered.
    */
   minPeriodHours?: number;
+  /**
+   * Looks up CUPS's live status of a job or printer, for a page narrowed to
+   * one that has nothing in the log: often the reason is only there.
+   */
+  liveStatus?: (printer: string, job: string) => LiveScopeStatus | null;
 }
 
 // The level tabs' names, also used in the download's header.
@@ -115,6 +130,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
   initialPrinter = '',
   initialJob = '',
   minPeriodHours,
+  liveStatus,
 }) => {
   // Rows of repeated entries, as the server grouped them, oldest first.
   const [logRows, setLogRows] = useState<LogRow[]>([]);
@@ -722,7 +738,16 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
         <div ref={listRef} className="divide-y divide-slate-200 dark:divide-slate-700">
           {rows.length === 0 ? (
             <div className="p-12 text-center text-slate-500 dark:text-slate-400">
-              {!isFiltering && (levelFilter === 'error' || levelFilter === 'warn') ? (
+              {/* Nothing at all for this job or printer: say why, and what CUPS says now. */}
+              {(jobFilter || printerFilter) && !isFiltering && summary && summary.total === 0 ? (
+                <NothingLogged
+                  scope={jobFilter ? `job #${jobFilter}` : printerFilter}
+                  periodLabel={periodLabel}
+                  live={liveStatus?.(printerFilter, jobFilter) ?? null}
+                  quiet={QUIET_LOG_LEVELS.includes(logLevel)}
+                  onOpenServerSettings={onOpenServerSettings}
+                />
+              ) : !isFiltering && (levelFilter === 'error' || levelFilter === 'warn') ? (
                 <>
                   <CheckCircle2 className="h-10 w-10 mx-auto text-emerald-500 mb-2" aria-hidden="true" />
                   <p className="font-semibold text-sm text-slate-800 dark:text-slate-200">
@@ -1084,6 +1109,59 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
     </div>
   );
 };
+
+/**
+ * The page for a job or printer with nothing in the log. At CUPS's default
+ * level a job that fails quietly logs nothing, so its live status and the
+ * level are what explain the empty page.
+ */
+const NothingLogged: React.FC<{
+  scope: string;
+  periodLabel: string;
+  live: LiveScopeStatus | null;
+  quiet: boolean;
+  onOpenServerSettings?: () => void;
+}> = ({ scope, periodLabel, live, quiet, onOpenServerSettings }) => (
+  <div className="max-w-xl mx-auto text-left space-y-3">
+    <p className="flex items-center gap-2 font-medium text-sm text-slate-900 dark:text-white">
+      <Info className="h-5 w-5 text-slate-400 shrink-0" aria-hidden="true" />
+      CUPS logged nothing for {scope} in the last {periodLabel}
+    </p>
+    {live && (
+      <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 text-xs">
+        <span className="font-semibold text-slate-700 dark:text-slate-200">What CUPS says now: </span>
+        <span className="text-slate-700 dark:text-slate-300">
+          {live.name} is <span className="font-semibold">{live.state}</span>
+          {live.reason ? ` — ${live.reason}` : ''}
+        </span>
+      </div>
+    )}
+    {quiet ? (
+      <p className="text-xs leading-relaxed">
+        CUPS is recording errors and warnings only, so a job's ordinary progress, and many reasons it stops, aren't
+        written to the log.{' '}
+        {onOpenServerSettings ? (
+          <>
+            To see them,{' '}
+            <button
+              type="button"
+              onClick={onOpenServerSettings}
+              style={{ fontFamily: 'inherit' }}
+              className="font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+            >
+              switch the log level to Debug
+            </button>
+            , print again, then switch it back.
+          </>
+        ) : (
+          'Switch the log level to Debug and print again to see them.'
+        )}
+      </p>
+    ) : (
+      <p className="text-xs">Try a longer period: CUPS may have logged it earlier.</p>
+    )}
+  </div>
+);
 
 /**
  * A row's pattern, with its placeholders ("‹printer›") muted, so the parts
