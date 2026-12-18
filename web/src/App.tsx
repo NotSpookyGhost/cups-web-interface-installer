@@ -12,6 +12,8 @@ import { FleetAuditModal } from './components/FleetAuditModal';
 import { AddPrinterModal } from './components/AddPrinterModal';
 import { ServerSettingsModal } from './components/ServerSettingsModal';
 import { LogsViewer } from './components/LogsViewer';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { logPeriodCovering } from './utils/format';
 import {
   Printer as PrinterIcon,
   CheckCircle2,
@@ -29,6 +31,26 @@ export function App() {
 
   // Top-level navigation tab: 'printers' | 'jobs' | 'logs'
   const [activeTab, setActiveTab] = useState<'printers' | 'jobs' | 'logs'>('printers');
+  // What a printer's or job's "View Logs" narrowed the Logs page to. Each
+  // opening gets a new key, so the page starts again from it.
+  const [logsScope, setLogsScope] = useState<{ printer?: string; job?: string; minPeriodHours?: number }>({});
+  const [logsScopeKey, setLogsScopeKey] = useState(0);
+
+  // The tabs open the Logs page on every printer.
+  const selectTab = (next: 'printers' | 'jobs' | 'logs') => {
+    if (next === 'logs' && (logsScope.printer || logsScope.job)) {
+      setLogsScope({});
+      setLogsScopeKey((k) => k + 1);
+    }
+    setActiveTab(next);
+  };
+
+  const openLogs = (scope: { printer?: string; job?: string; minPeriodHours?: number }) => {
+    setLogsScope(scope);
+    setLogsScopeKey((k) => k + 1);
+    setActiveTab('logs');
+    document.getElementById('tab-logs')?.focus();
+  };
 
   // Modal states for PPD configuration & Rosetta 2 audit
   const [configModalPrinter, setConfigModalPrinter] = useState<Printer | null>(null);
@@ -370,7 +392,7 @@ export function App() {
             }
             e.preventDefault();
             const nextTab = tabs[nextIdx];
-            setActiveTab(nextTab);
+            selectTab(nextTab);
             document.getElementById(`tab-${nextTab}`)?.focus();
           };
           const tab = (active: boolean) =>
@@ -395,7 +417,7 @@ export function App() {
                 aria-selected={activeTab === 'printers'}
                 aria-controls="tabpanel-printers"
                 tabIndex={activeTab === 'printers' ? 0 : -1}
-                onClick={() => setActiveTab('printers')}
+                onClick={() => selectTab('printers')}
                 className={tab(activeTab === 'printers')}
               >
                 <span>Printers &amp; Queues</span>
@@ -408,7 +430,7 @@ export function App() {
                 aria-selected={activeTab === 'jobs'}
                 aria-controls="tabpanel-jobs"
                 tabIndex={activeTab === 'jobs' ? 0 : -1}
-                onClick={() => setActiveTab('jobs')}
+                onClick={() => selectTab('jobs')}
                 className={tab(activeTab === 'jobs')}
               >
                 <span>Print Jobs</span>
@@ -427,7 +449,7 @@ export function App() {
                 aria-selected={activeTab === 'logs'}
                 aria-controls="tabpanel-logs"
                 tabIndex={activeTab === 'logs' ? 0 : -1}
-                onClick={() => setActiveTab('logs')}
+                onClick={() => selectTab('logs')}
                 className={tab(activeTab === 'logs')}
               >
                 <span>Logs &amp; Diagnostics</span>
@@ -444,6 +466,8 @@ export function App() {
         {/* Tab 1: Printers & Queues Table View */}
         {activeTab === 'printers' && (
           <div id="tabpanel-printers" role="tabpanel" aria-labelledby="tab-printers" className="space-y-4">
+            <ErrorBoundary where="the Printers tab">
+            <div className="space-y-4">
             {rosettaRiskCount > 0 && (
               <p className="text-sm text-slate-600 dark:text-slate-300">
                 <span className="font-semibold text-amber-600 dark:text-amber-400">
@@ -498,14 +522,19 @@ export function App() {
                   setIsServerSettingsOpen(true);
                 }}
                 onPrintTestPage={handlePrintTestPage}
+                onViewLogs={(p) => openLogs({ printer: p.name })}
               />
             )}
+            </div>
+          </ErrorBoundary>
           </div>
         )}
 
         {/* Tab 2: Print Jobs & Document Queue */}
         {activeTab === 'jobs' && (
           <div id="tabpanel-jobs" role="tabpanel" aria-labelledby="tab-jobs" className="space-y-4">
+            <ErrorBoundary where="the Print Jobs tab">
+            <div className="space-y-4">
             <JobQueueTable
               activeJobs={activeJobs}
               completedJobs={completedJobs}
@@ -513,19 +542,40 @@ export function App() {
               onHoldJob={handleHoldJob}
               onReleaseJob={handleReleaseJob}
               onRestartJob={handleRestartJob}
+              onViewLogs={(job) =>
+                // The job alone, not its printer too: once CUPS rotates away the
+                // line that names the printer, the job's other lines name none.
+                openLogs({ job: job.id, minPeriodHours: logPeriodCovering(job.submitted_at) })
+              }
             />
+            </div>
+          </ErrorBoundary>
           </div>
         )}
 
         {/* Tab 3: System Logs & Intelligent Diagnostics Engine */}
         {activeTab === 'logs' && (
           <div id="tabpanel-logs" role="tabpanel" aria-labelledby="tab-logs">
+            <ErrorBoundary key={logsScopeKey} where="the Logs tab">
             <LogsViewer
+              key={logsScopeKey}
+              initialPrinter={logsScope.printer}
+              initialJob={logsScope.job}
+              minPeriodHours={logsScope.minPeriodHours}
+              liveStatus={(printer, job) => {
+                if (job) {
+                  const j = [...activeJobs, ...completedJobs].find((x) => x.id === job);
+                  return j ? { name: `Job #${j.id}${j.printer ? ` on ${j.printer}` : ''}`, state: j.state, reason: j.state_reason } : null;
+                }
+                const p = printers.find((x) => x.name.toLowerCase() === printer.toLowerCase());
+                return p ? { name: `Printer ${p.name}`, state: p.state, reason: p.state_message || undefined } : null;
+              }}
               onOpenServerSettings={() => {
                 setServerSettingsFocus('log_level');
                 setIsServerSettingsOpen(true);
               }}
             />
+            </ErrorBoundary>
           </div>
         )}
 

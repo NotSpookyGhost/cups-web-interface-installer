@@ -16,6 +16,8 @@ interface JobQueueTableProps {
   onHoldJob: (id: string) => Promise<void>;
   onReleaseJob: (id: string) => Promise<void>;
   onRestartJob: (id: string) => Promise<void>;
+  /** Opens the Logs page on this job's entries. */
+  onViewLogs: (job: Job) => void;
 }
 
 export const JobQueueTable: React.FC<JobQueueTableProps> = ({
@@ -25,6 +27,7 @@ export const JobQueueTable: React.FC<JobQueueTableProps> = ({
   onHoldJob,
   onReleaseJob,
   onRestartJob,
+  onViewLogs,
 }) => {
   const [tab, setTab] = useState<'active' | 'completed'>('active');
   const [search, setSearch] = useState('');
@@ -203,6 +206,15 @@ export const JobQueueTable: React.FC<JobQueueTableProps> = ({
                   <td className="py-3 px-4">{getStatusBadge(job)}</td>
                   <td className="py-3 px-4 text-right">
                     <div className="flex items-center justify-end space-x-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onViewLogs(job)}
+                        aria-label={`Logs for job #${job.id}`}
+                        className="inline-flex items-center justify-center h-8 px-3 rounded-md text-[13px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition-colors cursor-pointer"
+                        title={`Show what CUPS logged for job #${job.id}`}
+                      >
+                        <span>Logs</span>
+                      </button>
                       {tab === 'active' ? (
                         <>
                           {job.state === 'held' ? (

@@ -1,7 +1,11 @@
 package cups
 
 import (
+	"fmt"
+	"hash/fnv"
+	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 )
@@ -32,7 +36,7 @@ var diagnosticRules = []DiagnosticRule{
 	},
 	{
 		Code:    "filter_failed",
-		Pattern: regexp.MustCompile(`(?i)(filter\s+failed|cgpdftoraster\s+failed|foomatic-rip\s+failed|rasterto\w+\s+failed|pstops\s+failed)`),
+		Pattern: regexp.MustCompile(`(?i)(filter\s+failed|stopped\s+due\s+to\s+filter\s+errors|unsupported\s+raster\s+data|cgpdftoraster\s+failed|foomatic-rip\s+failed|rasterto\w+\s+failed|pstops\s+failed)`),
 		Title:   "Document Conversion Crash",
 		Explanation: "The printer driver failed while converting the document into the printer's native page-description language.",
 		Remedies: []string{
@@ -57,7 +61,7 @@ var diagnosticRules = []DiagnosticRule{
 	},
 	{
 		Code:    "printer_unreachable",
-		Pattern: regexp.MustCompile(`(?i)(unable\s+to\s+locate\s+printer|host\s+is\s+down|no\s+route\s+to\s+host|network\s+host\s+.*is\s+busy|printer\s+not\s+responding|connection\s+timed\s+out)`),
+		Pattern: regexp.MustCompile(`(?i)(unable\s+to\s+locate\s+printer|host\s+is\s+down|no\s+route\s+to\s+host|network\s+host\s+.*is\s+busy|printer\s+(?:is\s+)?not\s+responding|unresponsive\s+job|printer\s+is\s+unreachable|printer\s+did\s+not\s+respond|printer\s+may\s+not\s+exist|unable\s+to\s+get\s+printer\s+status|connection\s+timed\s+out)`),
 		Title:   "Printer Unreachable on Network",
 		Explanation: "The network address or hostname configured for this printer cannot be reached over the local network.",
 		Remedies: []string{
@@ -69,8 +73,81 @@ var diagnosticRules = []DiagnosticRule{
 		Severity: "error",
 	},
 	{
+		Code:        "retries_exhausted",
+		Pattern:     regexp.MustCompile(`(?i)aborted\s+after\s+\d+\s+unsuccessful\s+attempts`),
+		Title:       "Gave Up After Retrying",
+		Explanation: "CUPS kept trying to send the job, as the queue's error policy says, and gave up after the set number of attempts. The reason each attempt failed is in the lines before this one.",
+		Remedies: []string{
+			"Look at the lines just before this one for why each attempt failed, usually an unreachable printer.",
+			"Fix the cause, then print the document again: an aborted job isn't retried.",
+			"To retry for longer, raise JobRetryLimit or JobRetryInterval in cupsd.conf.",
+		},
+		Severity: "error",
+	},
+	{
+		Code:        "device_uri_wrong",
+		Pattern:     regexp.MustCompile(`(?i)(printer\s+configuration\s+is\s+incorrect\s+or\s+the\s+printer\s+no\s+longer\s+exists|bad\s+device\s+uri)`),
+		Title:       "The Queue's Printer Address Is Wrong",
+		Explanation: "The printer answered, but not at the address the queue uses, or the address isn't valid. This often happens after the printer was replaced, reset, or moved to a print server.",
+		Remedies: []string{
+			"Compare the queue's Device URI with the address the printer reports on its own web page or settings page.",
+			"For IPP printers, check the path after the address, such as /ipp/print, which differs between makes.",
+			"Add the printer again from its current address if it was replaced or reset.",
+		},
+		Severity: "error",
+	},
+	{
+		Code:        "printer_rejected",
+		Pattern:     regexp.MustCompile(`(?i)(print\s+job\s+was\s+not\s+accepted|printer\s+cannot\s+print\s+(?:supplied\s+content|with\s+supplied\s+options)|print\s+job\s+too\s+large|remote\s+host\s+did\s+not\s+accept)`),
+		Title:       "Printer Refused the Job",
+		Explanation: "The printer received the job but turned it down: it didn't accept the document's format or the chosen options, the job was too large, or the printer requires something the job didn't include, such as an account code.",
+		Remedies: []string{
+			"Check the printer's front panel or web page, which usually says why it refused the job.",
+			"Print again without extras such as stapling, a tray or duplex, and check the queue's Installed Options match the printer's hardware.",
+			"If the printer needs a user or account code, set it in the queue's options or the print dialog.",
+			"Try another driver for the queue, such as the vendor's driver instead of driverless.",
+		},
+		Severity: "error",
+	},
+	{
+		Code:        "stopped_on_purpose",
+		Pattern:     regexp.MustCompile(`(?i)(print\s+job\s+canceled\s+at\s+printer|job\s+stopped\s+due\s+to\s+printer\s+being\s+(?:paused|deleted))`),
+		Title:       "Stopped on Purpose",
+		Explanation: "The job was stopped by a person, not a fault: it was cancelled at the printer, or its queue was paused or deleted.",
+		Remedies: []string{
+			"If the queue is paused, resume it on the Printers tab.",
+			"If nobody meant to cancel it, ask the people near the printer, then print it again.",
+		},
+		Severity: "warning",
+	},
+	{
+		Code:        "backend_failed",
+		Pattern:     regexp.MustCompile(`(?i)(?:stopped|aborted|held\s+indefinitely)\s+due\s+to\s+backend\s+errors`),
+		Title:       "Sending to the Printer Failed",
+		Explanation: "The CUPS backend, which delivers the job to the printer, gave up. Depending on the queue's error policy, CUPS then stops the job or the whole queue, and nothing prints until the queue is resumed.",
+		Remedies: []string{
+			"Look at the lines just before this one for why the backend failed: an unreachable printer, a refused connection or an authentication error.",
+			"Check that the printer is on, reachable, and that its address in the queue's Device URI is still right.",
+			"Once fixed, resume the queue on the Printers tab.",
+			"To have CUPS keep retrying instead of stopping the queue, set the queue's error policy to retry-job.",
+		},
+		Severity: "error",
+	},
+	{
+		Code:        "driverless_unsupported",
+		Pattern:     regexp.MustCompile(`(?i)(ppd\s+creation\s+failed|does\s+not\s+support\s+required\s+ipp\s+attributes)`),
+		Title:       "Printer Can't Be Set Up Without a Driver",
+		Explanation: "CUPS tried to set the printer up driverless (AirPrint or IPP Everywhere), but the printer didn't report what CUPS needs, so the queue couldn't be created.",
+		Remedies: []string{
+			"Install the printer vendor's macOS driver and add the printer again, choosing that driver.",
+			"Check that AirPrint or IPP is turned on in the printer's web page, and update its firmware.",
+			"If the printer is reached through a print server or a forwarding queue, add it directly by its IP address instead.",
+		},
+		Severity: "error",
+	},
+	{
 		Code:    "connection_dropped",
-		Pattern: regexp.MustCompile(`(?i)(broken\s+pipe|connection\s+refused|connection\s+reset\s+by\s+peer|socket\s+error|unable\s+to\s+write\s+print\s+data)`),
+		Pattern: regexp.MustCompile(`(?i)(broken\s+pipe|connection\s+refused|connection\s+reset\s+by\s+peer|socket\s+error|unable\s+to\s+(?:write|send)\s+(?:print\s+)?data(?:\s+to\s+printer)?)`),
 		Title:   "Connection Dropped by Device",
 		Explanation: "The printer abruptly closed, refused, or reset the network socket connection during print data transmission.",
 		Remedies: []string{
@@ -93,14 +170,75 @@ var diagnosticRules = []DiagnosticRule{
 		Severity: "error",
 	},
 	{
+		Code:        "accounting_hold",
+		Pattern:     regexp.MustCompile(`(?i)held\s+indefinitely\s+-\s+account\s+(?:information\s+is\s+required|has\s+been\s+closed|limit\s+has\s+been\s+reached|authorization\s+failed)`),
+		Title:       "Held by Print Accounting",
+		Explanation: "The job is held until its account is sorted out: the printer or a print-accounting system said the job needs an account, the account is closed or out of credit, or it couldn't be authorized.",
+		Remedies: []string{
+			"Check the user's account in your print-accounting system, such as PaperCut: its balance, restrictions and whether it's active.",
+			"If the printer asks for an account or PIN, set it in the print dialog or the queue's options.",
+			"Once sorted, release the job on the Print Jobs tab, or cancel it and print again.",
+		},
+		Severity: "error",
+	},
+	{
+		Code:        "driver_missing",
+		Pattern:     regexp.MustCompile(`(?i)unable\s+to\s+(?:execute\s+backend|start\s+filter|start\s+backend\s+process)`),
+		Title:       "Driver or Backend Program Missing",
+		Explanation: "CUPS couldn't run a program the queue needs, either the filter that converts the document or the backend that sends it. It's usually missing, removed by an uninstall, or not allowed to run since a macOS upgrade.",
+		Remedies: []string{
+			"Reinstall the printer vendor's latest macOS driver.",
+			"After a macOS upgrade, check the vendor has a driver for that version, and see the driver audit on the Printers tab.",
+			"Switch the queue to another driver, such as driverless IPP Everywhere, if the printer supports it.",
+		},
+		Severity: "error",
+	},
+	{
+		Code:        "invalid_host",
+		Pattern:     regexp.MustCompile(`(?i)using\s+invalid\s+host:\s+field`),
+		Title:       "Request Used a Name CUPS Doesn't Answer To",
+		Explanation: "A browser or computer reached CUPS using a host name or address CUPS doesn't recognise as its own, so CUPS refused it. This protects against a kind of web attack, and often happens when opening the CUPS page from another computer.",
+		Remedies: []string{
+			"If you expect that name, add it to /etc/cups/cupsd.conf as a ServerAlias line, then restart CUPS.",
+			"On this Mac, use localhost in the address instead.",
+			"If you don't recognise the name or the computer, someone may be probing the server.",
+		},
+		Severity: "warning",
+	},
+	{
+		Code:        "request_not_possible",
+		Pattern:     regexp.MustCompile(`(?i)returning\s+ipp\s+client-error-not-possible`),
+		Title:       "Request Refused as Not Possible",
+		Explanation: "A program asked CUPS for something it can't do. For a change to a queue, this is usually an address whose scheme has no backend installed, a file: address while file devices are off, or a name already used by a class. CUPS logs the exact reason only at the debug level.",
+		Remedies: []string{
+			"The line names the request and who sent it: from localhost means a program on this Mac.",
+			"Bursts right after you change a queue often come from a management or print-accounting tool re-applying its settings. If printing works, they're harmless: use Hide lines like this.",
+			"To see the exact reason, switch the log level to Debug, repeat the change, and look for the line just before.",
+		},
+		Severity: "warning",
+	},
+	{
 		Code:    "auth_required",
-		Pattern: regexp.MustCompile(`(?i)(authentication\s+required|401\s+unauthorized|403\s+forbidden|client-error-not-authorized|client-error-forbidden|bad\s+credentials|password\s+incorrect)`),
+		Pattern: regexp.MustCompile(`(?i)(authentication\s+required|401\s+unauthorized|403\s+forbidden|client-error-not-authorized|client-error-forbidden|returning\s+http\s+forbidden|authentication\s+failed\s+for\s+user|unknown\s+username|pam_authenticate\(\)|bad\s+credentials|password\s+incorrect)`),
 		Title:   "Authentication or Accounting Code Required",
 		Explanation: "The print server or multifunction printer rejected the job because valid user credentials, an accounting PIN, or department code were missing or rejected.",
 		Remedies: []string{
 			"Configure your user ID or billing department code in the printer's PPD options.",
 			"Verify your print server username and password.",
 			"Check if the print queue requires Kerberos or Active Directory credentials.",
+			"If the request came from another computer, check that the queue is shared and that the CUPS policy lets that user print.",
+		},
+		Severity: "error",
+	},
+	{
+		Code:        "file_permission",
+		Pattern:     regexp.MustCompile(`(?i)unable\s+to\s+(?:open|create|write|read|copy|rename)\b.*permission\s+denied`),
+		Title:       "File Permission Problem",
+		Explanation: "CUPS couldn't open or write one of its files because of the file's owner or permissions, often after the file was edited or copied by hand.",
+		Remedies: []string{
+			"Check the owner and permissions of the file or folder named in the message: CUPS's own files and folders belong to root, group _lp.",
+			"Compare them with the same file on a Mac that works, and set the owner and group back to match.",
+			"If you edited cupsd.conf by hand, prefer changing settings in CUPS Settings, which keeps the file's permissions.",
 		},
 		Severity: "error",
 	},
@@ -130,7 +268,7 @@ var diagnosticRules = []DiagnosticRule{
 	},
 	{
 		Code:    "unsupported_format",
-		Pattern: regexp.MustCompile(`(?i)(client-error-attributes-or-values-not-supported|unsupported\s+format|document-format-not-supported|mime\s+type\s+not\s+supported)`),
+		Pattern: regexp.MustCompile(`(?i)(client-error-attributes-or-values-not-supported|unsupported\s+format|document-format-not-supported|mime\s+type\s+not\s+supported|unknown\s+mime\s+type|unable\s+to\s+convert\s+file|job\s+because\s+it\s+(?:cannot\s+be\s+printed|needs\s+too\s+many\s+filters)|no\s+pages\s+were\s+found)`),
 		Title:   "Unsupported Document Format",
 		Explanation: "The printer or driver filter does not support the MIME type or page attributes of the submitted document.",
 		Remedies: []string{
@@ -177,6 +315,18 @@ var diagnosticRules = []DiagnosticRule{
 	},
 
 	// --- HARDWARE & OPERATIONAL WARNINGS ---
+	{
+		Code:        "debug_needed",
+		Pattern:     regexp.MustCompile(`(?i)try\s+setting\s+the\s+loglevel\s+to\s+"?debug`),
+		Title:       "More Detail Needs Debug Logging",
+		Explanation: "CUPS is saying that the reason for the problem above this line is only written to the log at the debug level.",
+		Remedies: []string{
+			"Switch the CUPS log level to Debug with Change, next to the log level at the top of this page.",
+			"Print again to reproduce the problem, then Download the log.",
+			"Switch the log level back afterwards: debug logging fills the log quickly, and CUPS keeps only about 2 MB of it.",
+		},
+		Severity: "warning",
+	},
 	{
 		Code:    "media_jam",
 		Pattern: regexp.MustCompile(`(?i)(paper\s+jam|media\s+jam|jam\s+in\s+tray|media-jam|paper-jam)`),
@@ -266,9 +416,11 @@ var (
 	// CUPS prefixes each error_log line with a one-letter level:
 	// X emerg, A alert, C crit, E error, W warn, N notice, I info, D debug, d debug2.
 	logLineRegex   = regexp.MustCompile(`^([XACEWNIDd])\s+\[([^\]]+)\]\s+(.*)$`)
-	printerInURL   = regexp.MustCompile(`printers/([A-Za-z0-9_.-]+)`)
+	printerInURL   = regexp.MustCompile(`/printers/(\S+)`)
 	jobInMsg       = regexp.MustCompile(`\[Job\s+(\d+)\]`)
 	cupsDateFormat = "02/Jan/2006:15:04:05 -0700"
+	// The one job line that names the queue: [Job 82] Queued on "Office" by "ann".
+	jobQueuedOn = regexp.MustCompile(`^\[Job\s+\d+\]\s+Queued on "([^"]+)"`)
 )
 
 // logLevelForCode maps a CUPS level letter to the levels this app shows.
@@ -333,11 +485,7 @@ func ParseLogEntries(content string) []LogEntry {
 			lastTS = ts
 		}
 
-		// Extract printer name if mentioned
-		var printer string
-		if pMatch := printerInURL.FindStringSubmatch(msg); len(pMatch) >= 2 {
-			printer = pMatch[1]
-		}
+		printer := printerFromMessage(msg)
 
 		// Extract job ID if mentioned
 		var jobID string
@@ -355,7 +503,408 @@ func ParseLogEntries(content string) []LogEntry {
 			Diagnostic: ClassifyError(msg),
 		})
 	}
+	attributeJobPrinters(entries)
+	for i := range entries {
+		entries[i].repeatKey = logRepeatKey(entries[i])
+		entries[i].patternKey = logPatternKey(entries[i])
+	}
 	return entries
+}
+
+var (
+	// cupsd numbers each connection; the number changes on every request.
+	clientInMsg = regexp.MustCompile(`\[Client \d+\]`)
+	// A queue in a request's address, to the next space: queue names can
+	// hold brackets, as in ".../printers/Office%20(Mobility))".
+	printerPathInMsg = regexp.MustCompile(`/printers/\S+`)
+)
+
+// printerFromMessage returns the queue named by the first CUPS address in
+// msg, such as "(ipp://localhost:631/printers/Office%20(Mobility))", or "".
+// Queue names can hold brackets, spaces and other characters, which the
+// address percent-encodes, so the name runs to the next space and is decoded;
+// a closing bracket that only wraps the address is dropped.
+func printerFromMessage(msg string) string {
+	m := printerInURL.FindStringSubmatch(msg)
+	if m == nil {
+		return ""
+	}
+	name := m[1]
+	if i := strings.IndexAny(name, "/?#"); i >= 0 {
+		name = name[:i]
+	}
+	name = strings.TrimRight(name, `.,;:'"`)
+	if strings.HasSuffix(name, ")") && strings.Count(name, ")") > strings.Count(name, "(") {
+		name = strings.TrimSuffix(name, ")")
+	}
+	name = strings.TrimSuffix(name, ".ppd") // a queue's PPD, as in "GET /printers/Office.ppd"
+	if decoded, err := url.PathUnescape(name); err == nil {
+		name = decoded
+	}
+	if !IsValidPrinterName(name) {
+		return ""
+	}
+	return name
+}
+
+// logRepeatKey is what repeats of an entry share: its level, job and message,
+// without the parts that change on every repeat (the connection number and
+// the queue in a request's address). So a printer that reports "not
+// responding" every few seconds, or one request sent to every queue in turn,
+// reads as one message.
+func logRepeatKey(e LogEntry) string {
+	msg := clientInMsg.ReplaceAllString(e.Message, "[Client]")
+	msg = printerPathInMsg.ReplaceAllString(msg, "/printers/*")
+	return e.Level + "\x00" + e.JobID + "\x00" + msg
+}
+
+// logPatternKeyOf is e's pattern key, worked out if it wasn't when parsed.
+func logPatternKeyOf(e LogEntry) string {
+	if e.patternKey != "" {
+		return e.patternKey
+	}
+	return logPatternKey(e)
+}
+
+// logPatternKey is what all entries of one kind share, wherever they are in
+// the log: the repeat key without the job, so "[Job 80] The printer is not
+// responding." and the same line of job 81 are one kind.
+func logPatternKey(e LogEntry) string {
+	return e.Level + "\x00" + jobInMsg.ReplaceAllString(clientInMsg.ReplaceAllString(
+		printerPathInMsg.ReplaceAllString(e.Message, "/printers/*"), "[Client]"), "[Job]")
+}
+
+// maxRowPrinters is the most queue names a row lists; PrinterCount has the rest.
+const maxRowPrinters = 20
+
+// burstGap is the quiet time after which a repeat counts as coming back: it
+// starts a new run, and with byKind a new burst.
+const burstGap = 5 * time.Minute
+
+// groupRepeats folds runs of entries with the same repeat key into rows.
+// entries and rows are oldest first.
+func groupRepeats(entries []LogEntry) []LogRow {
+	return groupEntries(entries, false)
+}
+
+// groupEntries folds entries into rows: runs of repeats, or with byKind every
+// entry of one kind (logPatternKey) in one row, wherever it is. entries are
+// oldest first, and so are the rows, by their newest entry.
+func groupEntries(entries []LogEntry, byKind bool) []LogRow {
+	var rows []LogRow
+	var lastKey string
+	rowOf := map[string]int{}         // byKind: the row of each kind
+	seen := map[int]map[string]bool{} // the printers, jobs and clients of each row
+	clients := map[int]int{}          // how many connections each row's entries name
+	starts := map[string]int{}        // runs so far per key and first time, for IDs
+	for i, e := range entries {
+		var key string
+		if byKind {
+			if key = e.patternKey; key == "" { // not parsed from a file, as in mock mode
+				key = logPatternKey(e)
+			}
+		} else if key = e.repeatKey; key == "" {
+			key = logRepeatKey(e)
+		}
+		ri, ok := rowOf[key]
+		if !byKind {
+			ri, ok = len(rows)-1, len(rows) > 0 && key == lastKey
+		}
+		// A repeat after a quiet spell came back: a new run, or a new burst.
+		cameBack := ok && e.Timestamp.Sub(rows[ri].Entry.Timestamp) > burstGap
+		if cameBack && !byKind {
+			ok = false
+		}
+		if !ok {
+			// The ID names the row by its message, and a run also by its
+			// first line, so it stays the same while the row grows and new
+			// rows are added after it.
+			id := logRowID("p", key)
+			if !byKind {
+				start := key + "\x00" + e.RawDate
+				id = logRowID("r", start, fmt.Sprint(starts[start]))
+				starts[start]++
+			}
+			ri = len(rows)
+			rows = append(rows, LogRow{ID: id, Kind: logRowID("p", logPatternKeyOf(e)), FirstRawDate: e.RawDate})
+			rowOf[key] = ri
+			seen[ri] = map[string]bool{}
+		}
+		r := &rows[ri]
+		if byKind && (r.Count == 0 || cameBack) {
+			r.Bursts++
+		}
+		lastKey = key
+		r.Entry = e
+		r.Count++
+		r.members = append(r.members, i)
+		if e.Printer != "" && !seen[ri]["p"+e.Printer] {
+			seen[ri]["p"+e.Printer] = true
+			r.PrinterCount++
+			r.Printers = append(r.Printers, e.Printer)
+		}
+		if e.JobID != "" && !seen[ri]["j"+e.JobID] {
+			seen[ri]["j"+e.JobID] = true
+			r.JobCount++
+		}
+		if c := clientInMsg.FindString(e.Message); c != "" && !seen[ri]["c"+c] {
+			seen[ri]["c"+c] = true
+			clients[ri]++
+		}
+	}
+	for i := range rows {
+		rows[i].Pattern = rowPattern(rows[i], clients[i])
+		if p := rows[i].Printers; len(p) > maxRowPrinters {
+			rows[i].Printers = p[:maxRowPrinters:maxRowPrinters]
+		}
+	}
+	if byKind {
+		// By when each kind was last seen, as the list of runs is.
+		sort.SliceStable(rows, func(a, b int) bool {
+			ma, mb := rows[a].members, rows[b].members
+			return ma[len(ma)-1] < mb[len(mb)-1]
+		})
+	}
+	return rows
+}
+
+// rowPattern is a row's message with the parts that differ between its
+// entries shown as placeholders, as in "[Client ‹n›] … /printers/‹printer›",
+// so a row of many requests doesn't read as being about its newest one. ""
+// when the entries don't differ in them.
+func rowPattern(r LogRow, clients int) string {
+	msg, varies := r.Entry.Message, false
+	if clients > 1 {
+		msg, varies = clientInMsg.ReplaceAllString(msg, "[Client ‹n›]"), true
+	}
+	if r.PrinterCount > 1 {
+		msg, varies = printerPathInMsg.ReplaceAllStringFunc(msg, printerPathPlaceholder), true
+	}
+	if r.JobCount > 1 {
+		msg, varies = jobInMsg.ReplaceAllString(msg, "[Job ‹n›]"), true
+	}
+	if !varies {
+		return ""
+	}
+	return msg
+}
+
+// printerPathPlaceholder turns "/printers/Office)." into
+// "/printers/‹printer›).": the punctuation after the name, and a bracket that
+// only wraps the address, stay.
+func printerPathPlaceholder(m string) string {
+	name := strings.TrimPrefix(m, "/printers/")
+	end := len(name)
+	for end > 0 {
+		c := name[end-1]
+		if strings.IndexByte(`.,;:'"`, c) >= 0 ||
+			(c == ')' && strings.Count(name[:end], ")") > strings.Count(name[:end], "(")) {
+			end--
+			continue
+		}
+		break
+	}
+	return "/printers/‹printer›" + name[end:]
+}
+
+// logKindID names an entry's kind (logPatternKey): the ID of its Summary
+// row, and what LogQuery.Hide lists.
+func logKindID(e LogEntry) string {
+	key := e.patternKey
+	if key == "" {
+		key = logPatternKey(e)
+	}
+	return logRowID("p", key)
+}
+
+// volumeSteps are the bar widths the volume chart picks from: the first
+// that keeps it to maxVolumeBars bars.
+var volumeSteps = []time.Duration{
+	time.Minute, 2 * time.Minute, 5 * time.Minute, 10 * time.Minute, 15 * time.Minute, 30 * time.Minute,
+	time.Hour, 2 * time.Hour, 3 * time.Hour, 6 * time.Hour, 12 * time.Hour, 24 * time.Hour,
+}
+
+const maxVolumeBars = 60
+
+// buildVolume counts entries (oldest first) per bar from start to end, by
+// level. Bars start on whole steps of local time, so a day's bar starts at
+// midnight. nil when end isn't after start, as for a zoom that ends before
+// the period begins: there is nothing to chart.
+func buildVolume(entries []LogEntry, start, end time.Time) *LogVolume {
+	if !end.After(start) {
+		return nil
+	}
+	step := volumeSteps[len(volumeSteps)-1]
+	for _, s := range volumeSteps {
+		if end.Sub(start) <= s*maxVolumeBars {
+			step = s
+			break
+		}
+	}
+	_, offset := start.Zone()
+	off := time.Duration(offset) * time.Second
+	first := start.Add(off).Truncate(step).Add(-off)
+	n := int(end.Sub(first)/step) + 1
+	if n > maxVolumeBars+1 {
+		n = maxVolumeBars + 1
+	}
+	v := &LogVolume{Start: first, StepSeconds: int(step / time.Second),
+		Errors: make([]int, n), Warnings: make([]int, n), Other: make([]int, n)}
+	for _, e := range entries {
+		i := int(e.Timestamp.Sub(first) / step)
+		if i < 0 || i >= n {
+			continue
+		}
+		switch e.Level {
+		case "error":
+			v.Errors[i]++
+		case "warn", "warning":
+			v.Warnings[i]++
+		default:
+			v.Other[i]++
+		}
+	}
+	return v
+}
+
+// logRowID hashes parts into a row ID: kind, then 16 hex digits.
+func logRowID(kind string, parts ...string) string {
+	h := fnv.New64a()
+	for _, p := range parts {
+		h.Write([]byte(p))
+		h.Write([]byte{0})
+	}
+	return fmt.Sprintf("%s%016x", kind, h.Sum64())
+}
+
+const (
+	// maxDetailLines is the most of a row's own lines its details list, the
+	// oldest half and the newest half if there are more. A row can't outgrow
+	// the log, which CUPS keeps to about 2 MB, so this is only a guard.
+	maxDetailLines = 10000
+	// detailContextRows is how many rows, repeats folded, of the log before a
+	// row's first line its details show, looking back at most
+	// maxContextScan lines.
+	detailContextRows = 10
+	maxContextScan    = 500
+	// maxDetailValues is the most printers or jobs a row's details count.
+	maxDetailValues = 20
+)
+
+// rowDetail describes what row r of matched holds. matchedAt[i] is where
+// matched[i] is in all, the whole log, oldest first, from which the lines
+// just before the row's first line are taken, at every level and for every
+// printer, since what set a problem off is often something else.
+func rowDetail(r LogRow, matched []LogEntry, matchedAt []int, all []LogEntry) *LogRowDetail {
+	d := &LogRowDetail{ID: r.ID, Count: r.Count, Lines: []LogEntry{}, Before: []LogRow{}}
+	members := r.members
+	if len(members) > maxDetailLines {
+		half := maxDetailLines / 2
+		d.Omitted = len(members) - maxDetailLines
+		members = append(members[:half:half], members[len(members)-half:]...)
+	}
+	for _, i := range members {
+		d.Lines = append(d.Lines, plainEntry(matched[i]))
+	}
+	printers, jobs := map[string]int{}, map[string]int{}
+	for _, i := range r.members {
+		if p := matched[i].Printer; p != "" {
+			printers[p]++
+		}
+		if j := matched[i].JobID; j != "" {
+			jobs[j]++
+		}
+	}
+	d.Printers, d.PrinterCount = topValues(printers)
+	d.Jobs, d.JobCount = topValues(jobs)
+	if len(r.members) > 0 {
+		// Walk back until the lines make detailContextRows rows.
+		first := matchedAt[r.members[0]]
+		start, rows, lastKey := first, 0, ""
+		for start > 0 && first-start < maxContextScan {
+			k := all[start-1].repeatKey
+			if k == "" {
+				k = logRepeatKey(all[start-1])
+			}
+			if k != lastKey {
+				if rows == detailContextRows {
+					break
+				}
+				rows++
+				lastKey = k
+			}
+			start--
+		}
+		before := make([]LogEntry, 0, first-start)
+		for _, e := range all[start:first] {
+			before = append(before, plainEntry(e))
+		}
+		if b := groupRepeats(before); b != nil {
+			d.Before = b
+		}
+	}
+	return d
+}
+
+// plainEntry is e without its diagnosis, which the row already shows.
+func plainEntry(e LogEntry) LogEntry {
+	e.Diagnostic = nil
+	return e
+}
+
+// topValues returns the most frequent values, at most maxDetailValues, most
+// frequent first, and how many values there are.
+func topValues(counts map[string]int) ([]LogValueCount, int) {
+	out := make([]LogValueCount, 0, len(counts))
+	for v, n := range counts {
+		out = append(out, LogValueCount{Value: v, Count: n})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Count != out[j].Count {
+			return out[i].Count > out[j].Count
+		}
+		return out[i].Value < out[j].Value
+	})
+	if len(out) > maxDetailValues {
+		out = out[:maxDetailValues]
+	}
+	return out, len(counts)
+}
+
+// attributeJobPrinters sets the printer of job lines that don't name one.
+// CUPS names the queue only in a job's "Queued on" line; its other lines
+// ("The printer is not responding.", "Job completed.") carry just [Job N].
+// Each line takes the queue of the latest "Queued on" line before it for the
+// same job, so a job number CUPS reuses later gets its new queue; the few
+// lines CUPS writes just before it (the banner pages) take the next one.
+// entries must be oldest first; entries that already name a printer are kept.
+func attributeJobPrinters(entries []LogEntry) {
+	queueOf := func(e LogEntry) string {
+		if e.JobID == "" {
+			return ""
+		}
+		if m := jobQueuedOn.FindStringSubmatch(e.Message); m != nil {
+			return m[1]
+		}
+		return ""
+	}
+	fill := func(i int, printerOf map[string]string) {
+		e := &entries[i]
+		if q := queueOf(*e); q != "" {
+			printerOf[e.JobID] = q
+		}
+		if e.JobID != "" && e.Printer == "" {
+			e.Printer = printerOf[e.JobID]
+		}
+	}
+	printerOf := map[string]string{}
+	for i := range entries {
+		fill(i, printerOf)
+	}
+	printerOf = map[string]string{}
+	for i := len(entries) - 1; i >= 0; i-- {
+		fill(i, printerOf)
+	}
 }
 
 // ParseErrorLog parses CUPS log content and returns the newest maxLines
@@ -382,7 +931,7 @@ func filterAndLimit(entries []LogEntry, maxLines int, levelFilter string) []LogE
 }
 
 // BuildLogsResponse keeps the entries at or after since (the last q.Hours
-// hours), then:
+// hours), and of q.Printer and q.Job when set, then:
 //   - counts errors, warnings and diagnostics over all of them, whatever the
 //     level filter or line limit, so every view of the logs page agrees;
 //   - lists the newest q.Lines entries that match the level, search text and
@@ -391,9 +940,30 @@ func filterAndLimit(entries []LogEntry, maxLines int, levelFilter string) []LogE
 // truncated says the log was cut short by the read limit before reaching
 // since, so the counts are a minimum.
 func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncated bool) *LogsResponse {
+	// The printer and job narrow the scope like the period does, so the counts
+	// and causes describe that printer or job, not the whole server.
+	// From and To zoom into part of the period, as a click on the volume
+	// chart does.
+	if q.From.After(since) {
+		since = q.From
+	}
+	inScope := func(e LogEntry) bool {
+		return !e.Timestamp.IsZero() && !e.Timestamp.Before(since) &&
+			(q.To.IsZero() || e.Timestamp.Before(q.To)) &&
+			(q.Printer == "" || strings.EqualFold(e.Printer, q.Printer)) &&
+			(q.Job == "" || e.JobID == q.Job)
+	}
+	// Hidden kinds leave the list and the volume chart, not the counts.
+	hidden := map[string]bool{}
+	for _, k := range q.Hide {
+		hidden[k] = true
+	}
+	isHidden := func(e LogEntry) bool {
+		return len(hidden) > 0 && hidden[logKindID(e)]
+	}
 	var inPeriod []LogEntry
 	for _, e := range entries {
-		if !e.Timestamp.IsZero() && !e.Timestamp.Before(since) {
+		if inScope(e) {
 			inPeriod = append(inPeriod, e)
 		}
 	}
@@ -452,7 +1022,12 @@ func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncate
 	level := strings.ToLower(strings.TrimSpace(q.Level))
 	search := strings.ToLower(strings.TrimSpace(q.Search))
 	var matched []LogEntry
-	for _, e := range inPeriod {
+	var matchedAt []int // where each matched entry is in entries
+	hiddenCount := 0
+	for i, e := range entries {
+		if !inScope(e) {
+			continue
+		}
 		if !matchesLevel(e.Level, level) {
 			continue
 		}
@@ -462,12 +1037,47 @@ func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncate
 		if search != "" && !entryContains(e, search) {
 			continue
 		}
+		if isHidden(e) {
+			hiddenCount++
+			continue
+		}
 		matched = append(matched, e)
+		matchedAt = append(matchedAt, i)
 	}
 
 	maxLines := q.Lines
 	if maxLines <= 0 {
 		maxLines = 100
+	}
+	if q.Group {
+		rows := groupEntries(matched, q.ByKind)
+		res := &LogsResponse{Entries: []LogEntry{}, Matched: len(matched), MatchedRows: len(rows), Hidden: hiddenCount, Summary: summary}
+		if q.Row != "" {
+			for _, r := range rows {
+				if r.ID == q.Row {
+					res.Detail = rowDetail(r, matched, matchedAt, entries)
+					break
+				}
+			}
+			return res
+		}
+		if q.ByKind {
+			// Summary lists the most frequent kinds, so keep those when
+			// cutting: least frequent first, as the newest are last in the
+			// timeline, and by when last seen among equals.
+			sort.SliceStable(rows, func(a, b int) bool { return rows[a].Count < rows[b].Count })
+		}
+		if len(rows) > maxLines {
+			rows = rows[len(rows)-maxLines:]
+		}
+		res.Rows = rows
+		// The chart shows what the list holds, over the whole scope.
+		end := q.To
+		if end.IsZero() {
+			end = time.Now()
+		}
+		res.Volume = buildVolume(matched, since, end)
+		return res
 	}
 	list := matched
 	if len(list) > maxLines {
@@ -476,7 +1086,7 @@ func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncate
 	if list == nil {
 		list = []LogEntry{}
 	}
-	return &LogsResponse{Entries: list, Matched: len(matched), Summary: summary}
+	return &LogsResponse{Entries: list, Matched: len(matched), Hidden: hiddenCount, Summary: summary}
 }
 
 // entryContains reports whether lowered (already lower case) appears in the

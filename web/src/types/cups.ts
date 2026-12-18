@@ -57,11 +57,79 @@ export interface LogSummary {
   truncated: boolean;
 }
 
+/** A run of entries that repeat the same message, shown as one row. */
+export interface LogRow {
+  /** Names the row from one request to the next, to ask for its details. */
+  id: string;
+  /** Names the kind of the row's lines, to hide them (LogsQuery.hide). */
+  kind: string;
+  /** The newest entry of the run. */
+  entry: LogEntry;
+  /** 1 for an entry that doesn't repeat. */
+  count: number;
+  /** When the oldest entry of the run was logged, as CUPS wrote it. */
+  first_raw_date: string;
+  /** The queues the run names, in its order, up to 20; printer_count counts them all. */
+  printers?: string[];
+  printer_count?: number;
+  /**
+   * When the row's entries differ in their connection, printer or job: the
+   * message with those parts as placeholders, such as "‹printer›".
+   */
+  pattern?: string;
+  /** How many jobs the row's entries name. */
+  job_count?: number;
+  /** When grouped by kind: how many runs the entries make, so how often it came back. */
+  bursts?: number;
+}
+
+/** Entries logged per stretch of time: bar i covers step_seconds from start + i × step_seconds. */
+export interface LogVolume {
+  start: string;
+  step_seconds: number;
+  errors: number[];
+  warnings: number[];
+  /** Info and debug entries. */
+  other: number[];
+}
+
+/** How many of a row's entries name one printer or job. */
+export interface LogValueCount {
+  value: string;
+  count: number;
+}
+
+/** What is behind one row of the logs list. */
+export interface LogRowDetail {
+  id: string;
+  count: number;
+  /** The row's entries, oldest first: all, or the oldest and newest with `omitted` left out between. */
+  lines: LogEntry[];
+  omitted?: number;
+  /** Entries per printer and job, most first, the top 20; the *_count fields count them all. */
+  printers: LogValueCount[];
+  printer_count: number;
+  jobs: LogValueCount[];
+  job_count: number;
+  /** The log lines just before the row's first one, at every level and for every printer, repeats folded. */
+  before: LogRow[];
+}
+
 export interface LogsResponse {
-  /** Newest entries in the period matching the level, up to the line limit. */
+  /** Newest entries in the period matching the level, up to the line limit; empty when grouped. */
   entries: LogEntry[];
   /** How many entries in the period match the level. */
   matched: number;
+  /** When grouped: the newest rows, up to the line limit, oldest first. */
+  rows?: LogRow[];
+  /** When grouped: how many rows the matching entries make. */
+  matched_rows?: number;
+  /** How many matching entries the hidden kinds left out. */
+  hidden?: number;
+  /** When grouped: the matching entries over time, by level, hidden kinds left out. */
+  volume?: LogVolume;
+  /** When a row's details were asked for (LogsQuery.row). */
+  detail?: LogRowDetail;
   summary: LogSummary;
   /** cupsd's LogLevel, which decides what reaches the log. Missing if unknown. */
   log_level?: string;
@@ -108,6 +176,8 @@ export interface SystemStatus {
   printers_count: number;
   active_jobs_count: number;
   server_address: string;
+  /** The macOS version, such as "15.2"; absent on other systems. */
+  os_version?: string;
 }
 
 export interface OptionChoice {

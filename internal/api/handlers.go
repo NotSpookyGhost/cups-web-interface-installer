@@ -594,8 +594,8 @@ func (s *Server) handleGetSystemLogs(w http.ResponseWriter, r *http.Request) {
 	if lStr := r.URL.Query().Get("lines"); lStr != "" {
 		if parsed, err := strconv.Atoi(lStr); err == nil && parsed > 0 {
 			lines = parsed
-			if lines > 1000 {
-				lines = 1000
+			if lines > cups.MaxLogLines {
+				lines = cups.MaxLogLines
 			}
 		}
 	}
@@ -629,15 +629,77 @@ func (s *Server) handleGetSystemLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// printer and job scope the page to one queue or job, as its "View logs"
+	// links do.
+	printer := r.URL.Query().Get("printer")
+	if printer != "" && !cups.IsValidPrinterName(printer) {
+		writeError(w, http.StatusBadRequest, "invalid printer name")
+		return
+	}
+	job := r.URL.Query().Get("job")
+	if job != "" && !logJobID.MatchString(job) {
+		writeError(w, http.StatusBadRequest, "invalid job ID")
+		return
+	}
+
+	// group=1 lists runs of repeats, group=kind every entry of one kind in
+	// one row; row asks for the details of one row of either.
+	groupBy := r.URL.Query().Get("group")
+	group := groupBy == "1" || groupBy == "kind"
+	row := r.URL.Query().Get("row")
+	if row != "" && (!group || !logRowID.MatchString(row)) {
+		writeError(w, http.StatusBadRequest, "invalid row")
+		return
+	}
+
+	// from and to (Unix seconds) zoom into part of the period; hide lists
+	// kinds to leave out.
+	var from, to time.Time
+	if fStr, tStr := r.URL.Query().Get("from"), r.URL.Query().Get("to"); fStr != "" || tStr != "" {
+		f, errF := strconv.ParseInt(fStr, 10, 64)
+		t, errT := strconv.ParseInt(tStr, 10, 64)
+		if errF != nil || errT != nil || f <= 0 || t <= f {
+			writeError(w, http.StatusBadRequest, "from and to must be Unix times, from before to")
+			return
+		}
+		from, to = time.Unix(f, 0), time.Unix(t, 0)
+	}
+	var hide []string
+	if h := r.URL.Query().Get("hide"); h != "" {
+		hide = strings.Split(h, ",")
+		if len(hide) > maxLogHide {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("at most %d kinds can be hidden", maxLogHide))
+			return
+		}
+		for _, k := range hide {
+			if !logKindID.MatchString(k) {
+				writeError(w, http.StatusBadRequest, "invalid kind to hide")
+				return
+			}
+		}
+	}
+
 	logs, err := s.adapter.GetLogs(cups.LogQuery{
-		Lines:  lines,
-		Level:  level,
-		Hours:  hours,
-		Search: search,
-		Cause:  cause,
+		Lines:   lines,
+		Level:   level,
+		Hours:   hours,
+		Printer: printer,
+		Job:     job,
+		Search:  search,
+		Cause:   cause,
+		From:    from,
+		To:      to,
+		Hide:    hide,
+		Group:   group,
+		ByKind:  groupBy == "kind",
+		Row:     row,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if row != "" && logs.Detail == nil {
+		writeError(w, http.StatusNotFound, "that row is no longer in the log")
 		return
 	}
 	writeJSON(w, http.StatusOK, logs)
@@ -647,10 +709,21 @@ const (
 	defaultLogHours = 24
 	maxLogHours     = 30 * 24
 	maxLogSearchLen = 200
+	maxLogHide      = 50
 )
+
+// logKindID is the form of a kind of log entry (LogRow.Kind).
+var logKindID = regexp.MustCompile(`^p[0-9a-f]{16}$`)
 
 // logCauseCode is the form of a diagnostic code, such as "filter_failed".
 var logCauseCode = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
+
+// logRowID is the form of a row ID of the grouped logs list: r for a run,
+// p for a kind.
+var logRowID = regexp.MustCompile(`^[rp][0-9a-f]{16}$`)
+
+// logJobID is the form of a CUPS job ID.
+var logJobID = regexp.MustCompile(`^[0-9]{1,10}$`)
 
 func (s *Server) handleGetLaunchAgent(w http.ResponseWriter, r *http.Request) {
 	status, err := s.adapter.GetLaunchAgentStatus()

@@ -38,6 +38,83 @@ type LogEntry struct {
 	Printer    string          `json:"printer,omitempty"`
 	JobID      string          `json:"job_id,omitempty"`
 	Diagnostic *DiagnosticInfo `json:"diagnostic,omitempty"`
+
+	// repeatKey is what repeats of this entry share; see logRepeatKey. It is
+	// worked out once, when the log file is parsed.
+	repeatKey string
+	// patternKey is what all entries of its kind share; see logPatternKey.
+	patternKey string
+}
+
+// LogRow is one row of the logs list: a run of entries that repeat the same
+// message (see logRepeatKey), or with LogQuery.ByKind every entry of one kind
+// (see logPatternKey).
+type LogRow struct {
+	// ID names the row from one request to the next, for asking for its
+	// details (LogQuery.Row).
+	ID string `json:"id"`
+	// Kind names the kind of the row's entries (the ID of its Summary row),
+	// for hiding it (LogQuery.Hide).
+	Kind string `json:"kind"`
+	// Entry is the newest entry of the run.
+	Entry LogEntry `json:"entry"`
+	// Count is how many entries the row holds; 1 for an entry that doesn't repeat.
+	Count int `json:"count"`
+	// FirstRawDate is the time of the oldest entry, as CUPS wrote it.
+	FirstRawDate string `json:"first_raw_date"`
+	// Printers are the queues the run names, each once, in the order it
+	// reached them, at most maxRowPrinters of them; PrinterCount counts them all.
+	Printers     []string `json:"printers,omitempty"`
+	PrinterCount int      `json:"printer_count,omitempty"`
+	// Pattern, when the row's entries differ in their connection, printer or
+	// job, is the message with those parts as placeholders ("‹n›",
+	// "‹printer›"); Entry.Message is then only the newest of them.
+	Pattern string `json:"pattern,omitempty"`
+	// JobCount is how many jobs the row's entries name.
+	JobCount int `json:"job_count,omitempty"`
+	// Bursts, with ByKind, is how many times the row's entries came back
+	// after more than burstGap without one.
+	Bursts int `json:"bursts,omitempty"`
+
+	// members are the indexes of the row's entries in the list grouped.
+	members []int
+}
+
+// LogVolume counts log entries per stretch of time: bar i covers
+// StepSeconds from Start + i*StepSeconds.
+type LogVolume struct {
+	Start       time.Time `json:"start"`
+	StepSeconds int       `json:"step_seconds"`
+	Errors      []int     `json:"errors"`
+	Warnings    []int     `json:"warnings"`
+	// Other counts info and debug entries.
+	Other []int `json:"other"`
+}
+
+// LogValueCount is how many of a row's entries name one printer or job.
+type LogValueCount struct {
+	Value string `json:"value"`
+	Count int    `json:"count"`
+}
+
+// LogRowDetail is what is behind one row of the logs list.
+type LogRowDetail struct {
+	ID    string `json:"id"`
+	Count int    `json:"count"`
+	// Lines are the row's entries, oldest first: all of them, or the oldest
+	// and newest maxDetailLines/2 with Omitted left out between them.
+	Lines   []LogEntry `json:"lines"`
+	Omitted int        `json:"omitted,omitempty"`
+	// Printers and Jobs count the row's entries per queue and job, most
+	// first, the top maxDetailValues; PrinterCount and JobCount count them all.
+	Printers     []LogValueCount `json:"printers"`
+	PrinterCount int             `json:"printer_count"`
+	Jobs         []LogValueCount `json:"jobs"`
+	JobCount     int             `json:"job_count"`
+	// Before are the log lines just before the row's first one, at every
+	// level and for every printer, whatever the page's filters, with repeats
+	// folded into rows, oldest first.
+	Before []LogRow `json:"before"`
 }
 
 // LogCategory counts the log entries with one kind of diagnosed root cause.
@@ -67,17 +144,43 @@ type LogSummary struct {
 	Truncated bool `json:"truncated"`
 }
 
-// LogQuery selects which log entries the logs page lists. Only the listing is
-// filtered: the summary always counts the whole period.
+// MaxLogLines is the most entries, or rows when grouping, one LogQuery
+// lists: enough for nearly all of the 2 MB of log CUPS keeps, so the logs
+// page can copy or download it.
+const MaxLogLines = 10000
+
+// LogQuery selects which log entries the logs page lists. The period, printer
+// and job set the scope that the summary counts; level, search and cause only
+// filter the listing.
 type LogQuery struct {
-	Lines int    // newest entries to list, 1 to 1000
+	Lines int    // newest entries to list, 1 to MaxLogLines
 	Level string // "all", "error", "warn", "problems", "info" or "debug"
 	Hours int    // the period: entries from the last Hours hours
+	// Printer, if set, keeps entries of this queue (case ignored, as CUPS does),
+	// including the lines of its jobs.
+	Printer string
+	// Job, if set, keeps entries of this job ID.
+	Job string
 	// Search, if set, keeps entries whose message, printer, job, or diagnosis
 	// contains it, ignoring case.
 	Search string
 	// Cause, if set, keeps entries diagnosed with this root-cause code.
 	Cause string
+	// Group lists rows of repeated entries instead of entries, and Lines then
+	// counts rows, so a burst of one message can't fill the list.
+	Group bool
+	// ByKind, when grouping, folds every entry of one kind into one row,
+	// whatever its job or wherever it is in the period, not just runs.
+	ByKind bool
+	// From and To, when set, narrow the period to the entries at or after
+	// From and before To, as a click on the volume chart does.
+	From, To time.Time
+	// Hide lists kinds (LogRow.Kind) to leave out of the list and the volume
+	// chart; the counts still include them.
+	Hide []string
+	// Row, when grouping, asks for the details of the row with this ID
+	// (LogsResponse.Detail) instead of the list.
+	Row string
 }
 
 // LogsResponse is the logs page's data: the entries to list and the counts.
@@ -87,8 +190,22 @@ type LogsResponse struct {
 	Entries []LogEntry `json:"entries"`
 	// Matched is how many entries in the period match the query, so the page
 	// can say "newest 100 of 2,341".
-	Matched int        `json:"matched"`
-	Summary LogSummary `json:"summary"`
+	Matched int `json:"matched"`
+	// Rows, when the query groups, are the newest rows of matching entries,
+	// up to the line limit, oldest first; Entries is then empty. Left out of
+	// the JSON when there are none, as is MatchedRows.
+	Rows []LogRow `json:"rows,omitempty"`
+	// MatchedRows is how many rows the matching entries make, when grouping.
+	MatchedRows int `json:"matched_rows,omitempty"`
+	// Hidden is how many entries matching the query LogQuery.Hide left out.
+	Hidden int `json:"hidden,omitempty"`
+	// Volume, when grouping, counts the matching entries (as listed, hidden
+	// kinds left out) over time, by level, for the page's chart.
+	Volume *LogVolume `json:"volume,omitempty"`
+	// Detail is what is behind the row LogQuery.Row asked for; nil when that
+	// row is no longer in the list, and then Rows is empty too.
+	Detail  *LogRowDetail `json:"detail,omitempty"`
+	Summary LogSummary    `json:"summary"`
 	// LogLevel is cupsd's LogLevel ("warn", "info", "debug"...), which decides
 	// what reaches the log at all. Empty when cupsd.conf can't be read.
 	LogLevel string `json:"log_level,omitempty"`
@@ -139,6 +256,8 @@ type SystemStatus struct {
 	PrintersCount       int       `json:"printers_count"`
 	ActiveJobsCount     int       `json:"active_jobs_count"`
 	ServerAddress       string    `json:"server_address"`
+	// OSVersion is the macOS version, such as "15.2"; empty elsewhere.
+	OSVersion string `json:"os_version,omitempty"`
 }
 
 // OptionChoice represents a selectable choice for a printer option.

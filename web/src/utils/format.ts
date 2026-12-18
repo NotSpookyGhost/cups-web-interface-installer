@@ -47,6 +47,18 @@ export function splitLogTimestamp(raw: string): { time: string; date: string } |
 /** The periods the Logs page offers, in hours. */
 export const LOG_PERIOD_OPTIONS = [1, 6, 24, 72, 168, 720] as const;
 
+/**
+ * The shortest period on offer that reaches back to `since`, with a few
+ * minutes to spare, or the longest one when nothing does. Undefined when the
+ * time is unknown (CUPS reports some old jobs with no time).
+ */
+export function logPeriodCovering(since: string, now: number = Date.now()): number | undefined {
+  const t = Date.parse(since);
+  if (Number.isNaN(t) || new Date(t).getFullYear() < 2000) return undefined;
+  const hours = (now - t) / 3_600_000 + 5 / 60;
+  return LOG_PERIOD_OPTIONS.find((h) => h >= hours) ?? LOG_PERIOD_OPTIONS[LOG_PERIOD_OPTIONS.length - 1];
+}
+
 /** "1 hour", "24 hours", "3 days", "7 days", "30 days". */
 export function formatLogPeriod(hours: number): string {
   if (hours >= 48 && hours % 24 === 0) {

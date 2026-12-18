@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"github.com/PaperCutSoftware/cups-web-interface/internal/cups"
 	"io"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 const testSecretToken = "test-token-1234567890"
@@ -722,7 +724,62 @@ func TestSystemLogsPeriod(t *testing.T) {
 		t.Errorf("cause=%s: matched %d, want the chip's count %d", cause.Code, byCause.Matched, cause.Count)
 	}
 
-	for _, bad := range []string{"cause=Filter%20Failed", "cause=a%3Bb", "q=" + strings.Repeat("x", 201)} {
+	// A printer or job scopes the summary too.
+	office := getLogs(t, srv, "lines=50&level=all&hours=1&printer=office_laserjet_pro")
+	if office.Summary.Total != 2 || office.Matched != 2 {
+		t.Errorf("printer=office_laserjet_pro: total %d, matched %d; want 2 and 2", office.Summary.Total, office.Matched)
+	}
+	job := getLogs(t, srv, "lines=50&level=all&hours=1&job=102")
+	if job.Summary.Total != 2 || job.Summary.Errors != 2 {
+		t.Errorf("job=102: total %d, errors %d; want 2 and 2", job.Summary.Total, job.Summary.Errors)
+	}
+
+	// group=1 lists rows; mock entries don't repeat, so one row each.
+	grouped := getLogs(t, srv, "lines=1000&level=all&hours=1&group=1")
+	if grouped.MatchedRows != all.Matched || len(grouped.Rows) != all.Matched || len(grouped.Entries) != 0 {
+		t.Errorf("group=1: %d rows of %d, %d entries; want %d rows and no entries",
+			len(grouped.Rows), grouped.MatchedRows, len(grouped.Entries), all.Matched)
+	}
+
+	// hide leaves a kind out; from and to zoom in.
+	hid := getLogs(t, srv, "lines=1000&level=all&hours=1&group=1&hide="+grouped.Rows[0].Kind)
+	if hid.Hidden == 0 || hid.Matched+hid.Hidden != grouped.Matched || hid.Volume == nil {
+		t.Errorf("hide: %d matched + %d hidden, want %d, and a volume", hid.Matched, hid.Hidden, grouped.Matched)
+	}
+	future := time.Now().Add(time.Hour).Unix()
+	if z := getLogs(t, srv, fmt.Sprintf("lines=10&level=all&hours=1&group=1&from=%d&to=%d", future, future+60)); z.Matched != 0 {
+		t.Errorf("zoomed into the future: %d matched", z.Matched)
+	}
+	// A zoom that ends before the period starts is empty, not an error.
+	if z := getLogs(t, srv, "lines=10&level=all&hours=1&group=1&from=10&to=20"); z.Matched != 0 || z.Volume != nil {
+		t.Errorf("zoomed into 1970: %d matched, volume %v", z.Matched, z.Volume)
+	}
+
+	// row asks for one row's details; a row that's gone is 404.
+	row := grouped.Rows[len(grouped.Rows)-1]
+	detail := getLogs(t, srv, "lines=1000&level=all&hours=1&group=1&row="+row.ID)
+	if detail.Detail == nil || detail.Detail.ID != row.ID || len(detail.Detail.Lines) != 1 {
+		t.Errorf("row=%s: detail %+v, want the row's one line", row.ID, detail.Detail)
+	}
+	// group=kind folds each kind into one row, with p IDs.
+	kinds := getLogs(t, srv, "lines=1000&level=all&hours=1&group=kind")
+	if len(kinds.Rows) == 0 || len(kinds.Rows) > len(grouped.Rows) || !strings.HasPrefix(kinds.Rows[0].ID, "p") {
+		t.Errorf("group=kind: %d rows (runs %d), first ID %q", len(kinds.Rows), len(grouped.Rows), kinds.Rows[0].ID)
+	}
+	if d := getLogs(t, srv, "lines=1&level=all&hours=1&group=kind&row="+kinds.Rows[0].ID).Detail; d == nil {
+		t.Error("group=kind: no detail for its first row")
+	}
+	req := newTestReq(srv, "GET", "/api/v1/system/logs?group=1&row=r0000000000000000", nil)
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, req)
+	if w.Code != http.StatusNotFound {
+		t.Errorf("unknown row: expected 404, got %d", w.Code)
+	}
+
+	for _, bad := range []string{"cause=Filter%20Failed", "cause=a%3Bb", "q=" + strings.Repeat("x", 201),
+		"printer=a%20b", "printer=a%2Fb", "job=12a", "job=-1", "job=12345678901",
+		"group=1&row=x", "group=1&row=R0000000000000000", "row=r0000000000000000", "group=2&row=p0000000000000000",
+		"hide=r0000000000000000", "hide=p0000000000000000,x", "from=10", "from=20&to=10", "from=a&to=b"} {
 		req := newTestReq(srv, "GET", "/api/v1/system/logs?"+bad, nil)
 		w := httptest.NewRecorder()
 		srv.Handler().ServeHTTP(w, req)
@@ -733,8 +790,8 @@ func TestSystemLogsPeriod(t *testing.T) {
 
 	// The limit counts characters, as the page's search box does: 200
 	// three-byte characters are 600 bytes but still allowed.
-	req := newTestReq(srv, "GET", "/api/v1/system/logs?q="+url.QueryEscape(strings.Repeat("印", 200)), nil)
-	w := httptest.NewRecorder()
+	req = newTestReq(srv, "GET", "/api/v1/system/logs?q="+url.QueryEscape(strings.Repeat("印", 200)), nil)
+	w = httptest.NewRecorder()
 	srv.Handler().ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Errorf("200 non-ASCII characters: expected 200, got %d", w.Code)

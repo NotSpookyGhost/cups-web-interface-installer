@@ -872,6 +872,7 @@ func (m *MockAdapter) GetSystemStatus() (*SystemStatus, error) {
 		PrintersCount:       len(m.printers),
 		ActiveJobsCount:     activeCount,
 		ServerAddress:       "127.0.0.1:6310",
+		OSVersion:           "15.2",
 	}, nil
 }
 

@@ -137,8 +137,8 @@ func firstTimestamp(entries []LogEntry) (time.Time, bool) {
 func (a *CLIAdapter) GetLogs(q LogQuery) (*LogsResponse, error) {
 	if q.Lines <= 0 {
 		q.Lines = 100
-	} else if q.Lines > 1000 {
-		q.Lines = 1000
+	} else if q.Lines > MaxLogLines {
+		q.Lines = MaxLogLines
 	}
 	since := time.Now().Add(-time.Duration(q.Hours) * time.Hour)
 
@@ -168,6 +168,9 @@ func (a *CLIAdapter) GetLogs(q LogQuery) (*LogsResponse, error) {
 		switch {
 		case err == nil:
 			entries = append(append(make([]LogEntry, 0, len(older)+len(entries)), older...), entries...)
+			// A job queued before the rotation has its "Queued on" line in
+			// the older file. This changes the new slice, not the cache.
+			attributeJobPrinters(entries)
 			truncated = olderTruncated
 		case !errors.Is(err, os.ErrNotExist):
 			// Unreadable rotated log: show what we have rather than fail the page.
