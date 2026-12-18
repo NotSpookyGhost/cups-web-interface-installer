@@ -69,7 +69,7 @@ export const LogRowDetails: React.FC<LogRowDetailsProps> = ({ filters, rowId, co
             />
           )}
           <LineBox
-            title={`Just before${repeated ? ' the first one' : ''}, at every level and for every printer`}
+            title={`Just before${repeated ? ' the first one' : ''} (all levels and printers)`}
             lines={detail.before.map((r) => formatLogRow(r, true))}
             empty="Nothing earlier in the log."
           />
