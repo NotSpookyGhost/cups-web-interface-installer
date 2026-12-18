@@ -36,7 +36,7 @@ var diagnosticRules = []DiagnosticRule{
 	},
 	{
 		Code:    "filter_failed",
-		Pattern: regexp.MustCompile(`(?i)(filter\s+failed|stopped\s+due\s+to\s+filter\s+errors|cgpdftoraster\s+failed|foomatic-rip\s+failed|rasterto\w+\s+failed|pstops\s+failed)`),
+		Pattern: regexp.MustCompile(`(?i)(filter\s+failed|stopped\s+due\s+to\s+filter\s+errors|unsupported\s+raster\s+data|cgpdftoraster\s+failed|foomatic-rip\s+failed|rasterto\w+\s+failed|pstops\s+failed)`),
 		Title:   "Document Conversion Crash",
 		Explanation: "The printer driver failed while converting the document into the printer's native page-description language.",
 		Remedies: []string{
@@ -61,7 +61,7 @@ var diagnosticRules = []DiagnosticRule{
 	},
 	{
 		Code:    "printer_unreachable",
-		Pattern: regexp.MustCompile(`(?i)(unable\s+to\s+locate\s+printer|host\s+is\s+down|no\s+route\s+to\s+host|network\s+host\s+.*is\s+busy|printer\s+(?:is\s+)?not\s+responding|unresponsive\s+job|connection\s+timed\s+out)`),
+		Pattern: regexp.MustCompile(`(?i)(unable\s+to\s+locate\s+printer|host\s+is\s+down|no\s+route\s+to\s+host|network\s+host\s+.*is\s+busy|printer\s+(?:is\s+)?not\s+responding|unresponsive\s+job|printer\s+is\s+unreachable|printer\s+did\s+not\s+respond|printer\s+may\s+not\s+exist|unable\s+to\s+get\s+printer\s+status|connection\s+timed\s+out)`),
 		Title:   "Printer Unreachable on Network",
 		Explanation: "The network address or hostname configured for this printer cannot be reached over the local network.",
 		Remedies: []string{
@@ -73,8 +73,56 @@ var diagnosticRules = []DiagnosticRule{
 		Severity: "error",
 	},
 	{
+		Code:        "retries_exhausted",
+		Pattern:     regexp.MustCompile(`(?i)aborted\s+after\s+\d+\s+unsuccessful\s+attempts`),
+		Title:       "Gave Up After Retrying",
+		Explanation: "CUPS kept trying to send the job, as the queue's error policy says, and gave up after the set number of attempts. The reason each attempt failed is in the lines before this one.",
+		Remedies: []string{
+			"Look at the lines just before this one for why each attempt failed, usually an unreachable printer.",
+			"Fix the cause, then print the document again: an aborted job isn't retried.",
+			"To retry for longer, raise JobRetryLimit or JobRetryInterval in cupsd.conf.",
+		},
+		Severity: "error",
+	},
+	{
+		Code:        "device_uri_wrong",
+		Pattern:     regexp.MustCompile(`(?i)(printer\s+configuration\s+is\s+incorrect\s+or\s+the\s+printer\s+no\s+longer\s+exists|bad\s+device\s+uri)`),
+		Title:       "The Queue's Printer Address Is Wrong",
+		Explanation: "The printer answered, but not at the address the queue uses, or the address isn't valid. This often happens after the printer was replaced, reset, or moved to a print server.",
+		Remedies: []string{
+			"Compare the queue's Device URI with the address the printer reports on its own web page or settings page.",
+			"For IPP printers, check the path after the address, such as /ipp/print, which differs between makes.",
+			"Add the printer again from its current address if it was replaced or reset.",
+		},
+		Severity: "error",
+	},
+	{
+		Code:        "printer_rejected",
+		Pattern:     regexp.MustCompile(`(?i)(print\s+job\s+was\s+not\s+accepted|printer\s+cannot\s+print\s+(?:supplied\s+content|with\s+supplied\s+options)|print\s+job\s+too\s+large|remote\s+host\s+did\s+not\s+accept)`),
+		Title:       "Printer Refused the Job",
+		Explanation: "The printer received the job but turned it down: it didn't accept the document's format or the chosen options, the job was too large, or the printer requires something the job didn't include, such as an account code.",
+		Remedies: []string{
+			"Check the printer's front panel or web page, which usually says why it refused the job.",
+			"Print again without extras such as stapling, a tray or duplex, and check the queue's Installed Options match the printer's hardware.",
+			"If the printer needs a user or account code, set it in the queue's options or the print dialog.",
+			"Try another driver for the queue, such as the vendor's driver instead of driverless.",
+		},
+		Severity: "error",
+	},
+	{
+		Code:        "stopped_on_purpose",
+		Pattern:     regexp.MustCompile(`(?i)(print\s+job\s+canceled\s+at\s+printer|job\s+stopped\s+due\s+to\s+printer\s+being\s+(?:paused|deleted))`),
+		Title:       "Stopped on Purpose",
+		Explanation: "The job was stopped by a person, not a fault: it was cancelled at the printer, or its queue was paused or deleted.",
+		Remedies: []string{
+			"If the queue is paused, resume it on the Printers tab.",
+			"If nobody meant to cancel it, ask the people near the printer, then print it again.",
+		},
+		Severity: "warning",
+	},
+	{
 		Code:        "backend_failed",
-		Pattern:     regexp.MustCompile(`(?i)stopped\s+due\s+to\s+backend\s+errors`),
+		Pattern:     regexp.MustCompile(`(?i)(?:stopped|aborted|held\s+indefinitely)\s+due\s+to\s+backend\s+errors`),
 		Title:       "Sending to the Printer Failed",
 		Explanation: "The CUPS backend, which delivers the job to the printer, gave up. Depending on the queue's error policy, CUPS then stops the job or the whole queue, and nothing prints until the queue is resumed.",
 		Remedies: []string{
@@ -99,7 +147,7 @@ var diagnosticRules = []DiagnosticRule{
 	},
 	{
 		Code:    "connection_dropped",
-		Pattern: regexp.MustCompile(`(?i)(broken\s+pipe|connection\s+refused|connection\s+reset\s+by\s+peer|socket\s+error|unable\s+to\s+write\s+print\s+data)`),
+		Pattern: regexp.MustCompile(`(?i)(broken\s+pipe|connection\s+refused|connection\s+reset\s+by\s+peer|socket\s+error|unable\s+to\s+(?:write|send)\s+(?:print\s+)?data(?:\s+to\s+printer)?)`),
 		Title:   "Connection Dropped by Device",
 		Explanation: "The printer abruptly closed, refused, or reset the network socket connection during print data transmission.",
 		Remedies: []string{
@@ -122,14 +170,63 @@ var diagnosticRules = []DiagnosticRule{
 		Severity: "error",
 	},
 	{
+		Code:        "accounting_hold",
+		Pattern:     regexp.MustCompile(`(?i)held\s+indefinitely\s+-\s+account\s+(?:information\s+is\s+required|has\s+been\s+closed|limit\s+has\s+been\s+reached|authorization\s+failed)`),
+		Title:       "Held by Print Accounting",
+		Explanation: "The job is held until its account is sorted out: the printer or a print-accounting system said the job needs an account, the account is closed or out of credit, or it couldn't be authorized.",
+		Remedies: []string{
+			"Check the user's account in your print-accounting system, such as PaperCut: its balance, restrictions and whether it's active.",
+			"If the printer asks for an account or PIN, set it in the print dialog or the queue's options.",
+			"Once sorted, release the job on the Print Jobs tab, or cancel it and print again.",
+		},
+		Severity: "error",
+	},
+	{
+		Code:        "driver_missing",
+		Pattern:     regexp.MustCompile(`(?i)unable\s+to\s+(?:execute\s+backend|start\s+filter|start\s+backend\s+process)`),
+		Title:       "Driver or Backend Program Missing",
+		Explanation: "CUPS couldn't run a program the queue needs, either the filter that converts the document or the backend that sends it. It's usually missing, removed by an uninstall, or not allowed to run since a macOS upgrade.",
+		Remedies: []string{
+			"Reinstall the printer vendor's latest macOS driver.",
+			"After a macOS upgrade, check the vendor has a driver for that version, and see the driver audit on the Printers tab.",
+			"Switch the queue to another driver, such as driverless IPP Everywhere, if the printer supports it.",
+		},
+		Severity: "error",
+	},
+	{
+		Code:        "invalid_host",
+		Pattern:     regexp.MustCompile(`(?i)using\s+invalid\s+host:\s+field`),
+		Title:       "Request Used a Name CUPS Doesn't Answer To",
+		Explanation: "A browser or computer reached CUPS using a host name or address CUPS doesn't recognise as its own, so CUPS refused it. This protects against a kind of web attack, and often happens when opening the CUPS page from another computer.",
+		Remedies: []string{
+			"If you expect that name, add it to /etc/cups/cupsd.conf as a ServerAlias line, then restart CUPS.",
+			"On this Mac, use localhost in the address instead.",
+			"If you don't recognise the name or the computer, someone may be probing the server.",
+		},
+		Severity: "warning",
+	},
+	{
+		Code:        "request_not_possible",
+		Pattern:     regexp.MustCompile(`(?i)returning\s+ipp\s+client-error-not-possible`),
+		Title:       "Request Refused as Not Possible",
+		Explanation: "A program asked CUPS for something it can't do. For a change to a queue, this is usually an address whose scheme has no backend installed, a file: address while file devices are off, or a name already used by a class. CUPS logs the exact reason only at the debug level.",
+		Remedies: []string{
+			"The line names the request and who sent it: from localhost means a program on this Mac.",
+			"Bursts right after you change a queue often come from a management or print-accounting tool re-applying its settings. If printing works, they're harmless: use Hide lines like this.",
+			"To see the exact reason, switch the log level to Debug, repeat the change, and look for the line just before.",
+		},
+		Severity: "warning",
+	},
+	{
 		Code:    "auth_required",
-		Pattern: regexp.MustCompile(`(?i)(authentication\s+required|401\s+unauthorized|403\s+forbidden|client-error-not-authorized|client-error-forbidden|bad\s+credentials|password\s+incorrect)`),
+		Pattern: regexp.MustCompile(`(?i)(authentication\s+required|401\s+unauthorized|403\s+forbidden|client-error-not-authorized|client-error-forbidden|returning\s+http\s+forbidden|authentication\s+failed\s+for\s+user|unknown\s+username|pam_authenticate\(\)|bad\s+credentials|password\s+incorrect)`),
 		Title:   "Authentication or Accounting Code Required",
 		Explanation: "The print server or multifunction printer rejected the job because valid user credentials, an accounting PIN, or department code were missing or rejected.",
 		Remedies: []string{
 			"Configure your user ID or billing department code in the printer's PPD options.",
 			"Verify your print server username and password.",
 			"Check if the print queue requires Kerberos or Active Directory credentials.",
+			"If the request came from another computer, check that the queue is shared and that the CUPS policy lets that user print.",
 		},
 		Severity: "error",
 	},
@@ -171,7 +268,7 @@ var diagnosticRules = []DiagnosticRule{
 	},
 	{
 		Code:    "unsupported_format",
-		Pattern: regexp.MustCompile(`(?i)(client-error-attributes-or-values-not-supported|unsupported\s+format|document-format-not-supported|mime\s+type\s+not\s+supported)`),
+		Pattern: regexp.MustCompile(`(?i)(client-error-attributes-or-values-not-supported|unsupported\s+format|document-format-not-supported|mime\s+type\s+not\s+supported|unknown\s+mime\s+type|unable\s+to\s+convert\s+file|job\s+because\s+it\s+(?:cannot\s+be\s+printed|needs\s+too\s+many\s+filters)|no\s+pages\s+were\s+found)`),
 		Title:   "Unsupported Document Format",
 		Explanation: "The printer or driver filter does not support the MIME type or page attributes of the submitted document.",
 		Remedies: []string{
