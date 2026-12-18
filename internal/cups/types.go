@@ -258,6 +258,9 @@ type SystemStatus struct {
 	ServerAddress       string    `json:"server_address"`
 	// OSVersion is the macOS version, such as "15.2"; empty elsewhere.
 	OSVersion string `json:"os_version,omitempty"`
+	// AppVersion is this app's version (version.Version), which the API
+	// sets: the adapters don't know it.
+	AppVersion string `json:"app_version,omitempty"`
 }
 
 // OptionChoice represents a selectable choice for a printer option.

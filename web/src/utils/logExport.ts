@@ -69,6 +69,7 @@ export function buildLogExport(
 
   out.push('CUPS error log export');
   field('Exported', formatStamp(now));
+  if (status?.app_version) field('cups-webui', status.app_version);
   if (status?.cups_version) field('CUPS', status.cups_version);
   if (status?.os_version) field('macOS', status.os_version);
   if (data.log_level) field('Log level', formatLogLevel(data.log_level));

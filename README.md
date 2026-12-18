@@ -119,6 +119,7 @@ CUPS keeps only the current log and the previous one (`error_log.O`), about 1 MB
 Subcommands:
 - `cups-webui open` – Open the running server in your default browser using its session link
 - `cups-webui launchagent [install|uninstall|status]` – Manage the macOS background LaunchAgent service
+- `cups-webui version` – Show the version
 
 ---
 
