@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/PaperCutSoftware/cups-web-interface/internal/cups"
+	"github.com/PaperCutSoftware/cups-web-interface/internal/version"
 	"io"
 	"net/http"
 	"regexp"
@@ -20,6 +21,7 @@ func (s *Server) handleSystemStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	status.AppVersion = version.Version
 	writeJSON(w, http.StatusOK, status)
 }
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/PaperCutSoftware/cups-web-interface/internal/cups"
+	"github.com/PaperCutSoftware/cups-web-interface/internal/version"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -52,6 +53,9 @@ func TestGetSystemStatus(t *testing.T) {
 
 	if !status.DaemonRunning {
 		t.Errorf("expected daemon to be running")
+	}
+	if status.AppVersion != version.Version || status.AppVersion == "" {
+		t.Errorf("app version %q, want %q", status.AppVersion, version.Version)
 	}
 	if status.PrintersCount != 3 {
 		t.Errorf("expected 3 printers, got %d", status.PrintersCount)

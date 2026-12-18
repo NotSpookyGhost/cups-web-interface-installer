@@ -178,6 +178,8 @@ export interface SystemStatus {
   server_address: string;
   /** The macOS version, such as "15.2"; absent on other systems. */
   os_version?: string;
+  /** This app's version, such as "0.2.0". */
+  app_version?: string;
 }
 
 export interface OptionChoice {
