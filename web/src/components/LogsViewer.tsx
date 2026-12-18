@@ -588,8 +588,9 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
           </button>
           </div>
         </div>
-        <div className="hidden md:grid md:grid-cols-[124px_84px_1fr_auto] gap-3 py-2.5 px-4 bg-slate-50 dark:bg-slate-900/60 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-slate-700">
-          <span>Timestamp</span>
+        <div className="hidden md:grid md:grid-cols-[148px_84px_1fr_auto] gap-3 py-2.5 px-4 bg-slate-50 dark:bg-slate-900/60 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-slate-700">
+          {/* Lined up with the time, past the rows' expand arrows. */}
+          <span className="pl-6">Timestamp</span>
           <span>Level</span>
           <span>Event &amp; Queue</span>
           <span className="text-right">Diagnostics</span>
@@ -663,12 +664,30 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                       : ''
                   }`}
                 >
-                  {/* Standard Log Line Row */}
-                  <div className="py-3 px-4 flex flex-col md:grid md:grid-cols-[124px_84px_1fr_auto] md:items-start gap-2.5 md:gap-3 text-xs font-mono">
+                  {/* The line itself. A click anywhere on it, other than on its
+                      buttons or when selecting text, opens its details. */}
+                  <div
+                    onClick={(e) => {
+                      if ((e.target as HTMLElement).closest('button, a')) return;
+                      if (window.getSelection()?.toString()) return;
+                      toggleDetails(id);
+                    }}
+                    className="py-3 px-4 flex flex-col md:grid md:grid-cols-[148px_84px_1fr_auto] md:items-start gap-2.5 md:gap-3 text-xs font-mono cursor-pointer"
+                  >
                     <div
                       className="flex items-start gap-2 text-slate-500 dark:text-slate-400 shrink-0 select-none"
                       title={repeated ? repeatTitle : entry.raw_date}
                     >
+                      <button
+                        type="button"
+                        aria-expanded={detailsOpen}
+                        onClick={() => toggleDetails(id)}
+                        aria-label={detailsOpen ? 'Hide details' : 'Show details'}
+                        title={repeated ? 'Which printers and jobs, the lines themselves, and what came just before' : 'What came just before this line'}
+                        className="shrink-0 -ml-1 p-0.5 rounded text-slate-500 hover:text-slate-900 hover:bg-slate-200 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-600 cursor-pointer transition-colors"
+                      >
+                        <ChevronRight className={`h-3.5 w-3.5 transition-transform ${detailsOpen ? 'rotate-90' : ''}`} aria-hidden="true" />
+                      </button>
                       <span className="shrink-0 mt-0.5" aria-hidden="true">{icon}</span>
                       {stamp ? (
                         // Time first: it is what changes from row to row. On
@@ -777,16 +796,6 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                           )}
                         </button>
                       )}
-                      <button
-                        type="button"
-                        aria-expanded={detailsOpen}
-                        onClick={() => toggleDetails(id)}
-                        title={repeated ? 'Which printers and jobs, the lines themselves, and what came just before' : 'What came just before this line'}
-                        className="flex items-center gap-1 px-2 py-1 font-sans text-xs font-medium rounded-md text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700 cursor-pointer transition-colors shrink-0"
-                      >
-                        <span>Details</span>
-                        <ChevronRight className={`h-3 w-3 transition-transform ${detailsOpen ? 'rotate-90' : ''}`} aria-hidden="true" />
-                      </button>
                     </div>
                   </div>
 

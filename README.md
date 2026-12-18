@@ -101,7 +101,7 @@ The **Logs & Diagnostics** tab reads CUPS's error log (`/var/log/cups/error_log`
 
 - **Period:** choose from the last hour to the last 30 days (24 hours by default). The error, warning and root-cause counts cover the whole period, whichever level tab is open.
 - **Search and root causes** look through the whole period. The newest matches are listed first; a line that repeats shows once, with a count.
-- **Details** on a row shows which printers and jobs it covers and the lines just before it. **Summary** folds each kind of line into one row for the whole period.
+- **Click a row** to see which printers and jobs it covers and the lines just before it. **Summary** folds each kind of line into one row for the whole period.
 - **View Logs** on a printer, or **Logs** on a job, opens the tab narrowed to it. **Download** saves the matching lines with the CUPS and macOS versions, ready to send to someone.
 - **CUPS log level** decides what CUPS records: Errors and warnings (the CUPS default), Info or Debug. **Change** opens it in CUPS Settings.
 
