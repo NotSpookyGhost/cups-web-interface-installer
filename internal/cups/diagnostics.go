@@ -36,7 +36,7 @@ var diagnosticRules = []DiagnosticRule{
 	},
 	{
 		Code:    "filter_failed",
-		Pattern: regexp.MustCompile(`(?i)(filter\s+failed|cgpdftoraster\s+failed|foomatic-rip\s+failed|rasterto\w+\s+failed|pstops\s+failed)`),
+		Pattern: regexp.MustCompile(`(?i)(filter\s+failed|stopped\s+due\s+to\s+filter\s+errors|cgpdftoraster\s+failed|foomatic-rip\s+failed|rasterto\w+\s+failed|pstops\s+failed)`),
 		Title:   "Document Conversion Crash",
 		Explanation: "The printer driver failed while converting the document into the printer's native page-description language.",
 		Remedies: []string{
@@ -61,7 +61,7 @@ var diagnosticRules = []DiagnosticRule{
 	},
 	{
 		Code:    "printer_unreachable",
-		Pattern: regexp.MustCompile(`(?i)(unable\s+to\s+locate\s+printer|host\s+is\s+down|no\s+route\s+to\s+host|network\s+host\s+.*is\s+busy|printer\s+not\s+responding|connection\s+timed\s+out)`),
+		Pattern: regexp.MustCompile(`(?i)(unable\s+to\s+locate\s+printer|host\s+is\s+down|no\s+route\s+to\s+host|network\s+host\s+.*is\s+busy|printer\s+(?:is\s+)?not\s+responding|unresponsive\s+job|connection\s+timed\s+out)`),
 		Title:   "Printer Unreachable on Network",
 		Explanation: "The network address or hostname configured for this printer cannot be reached over the local network.",
 		Remedies: []string{
@@ -69,6 +69,31 @@ var diagnosticRules = []DiagnosticRule{
 			"Verify that the printer's IP address has not changed due to a DHCP lease renewal.",
 			"Check local firewall rules to ensure port 9100 (AppSocket/JetDirect) or 631 (IPP) is open.",
 			"Ping the printer's IP address from Terminal to verify network routing.",
+		},
+		Severity: "error",
+	},
+	{
+		Code:        "backend_failed",
+		Pattern:     regexp.MustCompile(`(?i)stopped\s+due\s+to\s+backend\s+errors`),
+		Title:       "Sending to the Printer Failed",
+		Explanation: "The CUPS backend, which delivers the job to the printer, gave up. Depending on the queue's error policy, CUPS then stops the job or the whole queue, and nothing prints until the queue is resumed.",
+		Remedies: []string{
+			"Look at the lines just before this one for why the backend failed: an unreachable printer, a refused connection or an authentication error.",
+			"Check that the printer is on, reachable, and that its address in the queue's Device URI is still right.",
+			"Once fixed, resume the queue on the Printers tab, or by running: cupsenable QUEUE_NAME",
+			"To have CUPS keep retrying instead of stopping the queue, set the queue's error policy to retry-job.",
+		},
+		Severity: "error",
+	},
+	{
+		Code:        "driverless_unsupported",
+		Pattern:     regexp.MustCompile(`(?i)(ppd\s+creation\s+failed|does\s+not\s+support\s+required\s+ipp\s+attributes)`),
+		Title:       "Printer Can't Be Set Up Without a Driver",
+		Explanation: "CUPS tried to set the printer up driverless (AirPrint or IPP Everywhere), but the printer didn't report what CUPS needs, so the queue couldn't be created.",
+		Remedies: []string{
+			"Install the printer vendor's macOS driver and add the printer again, choosing that driver.",
+			"Check that AirPrint or IPP is turned on in the printer's web page, and update its firmware.",
+			"If the printer is reached through a print server or a forwarding queue, add it directly by its IP address instead.",
 		},
 		Severity: "error",
 	},
@@ -105,6 +130,18 @@ var diagnosticRules = []DiagnosticRule{
 			"Configure your user ID or billing department code in the printer's PPD options.",
 			"Verify your print server username and password.",
 			"Check if the print queue requires Kerberos or Active Directory credentials.",
+		},
+		Severity: "error",
+	},
+	{
+		Code:        "file_permission",
+		Pattern:     regexp.MustCompile(`(?i)unable\s+to\s+(?:open|create|write|read|copy|rename)\b.*permission\s+denied`),
+		Title:       "File Permission Problem",
+		Explanation: "CUPS couldn't open or write one of its files because of the file's owner or permissions, often after the file was edited or copied by hand.",
+		Remedies: []string{
+			"Check the owner and permissions of the file named in the message: CUPS's files in /etc/cups belong to root, group _lp.",
+			"If you edited cupsd.conf by hand, prefer changing settings in CUPS Settings, which keeps the file's permissions.",
+			"Restore the file's group by running: sudo chgrp _lp /etc/cups/cupsd.conf",
 		},
 		Severity: "error",
 	},
@@ -181,6 +218,18 @@ var diagnosticRules = []DiagnosticRule{
 	},
 
 	// --- HARDWARE & OPERATIONAL WARNINGS ---
+	{
+		Code:        "debug_needed",
+		Pattern:     regexp.MustCompile(`(?i)try\s+setting\s+the\s+loglevel\s+to\s+"?debug`),
+		Title:       "More Detail Needs Debug Logging",
+		Explanation: "CUPS is saying that the reason for the problem above this line is only written to the log at the debug level.",
+		Remedies: []string{
+			"Switch the CUPS log level to Debug with Change, next to the log level at the top of this page.",
+			"Print again to reproduce the problem, then Download the log.",
+			"Switch the log level back afterwards: debug logging fills the log quickly, and CUPS keeps only about 2 MB of it.",
+		},
+		Severity: "warning",
+	},
 	{
 		Code:    "media_jam",
 		Pattern: regexp.MustCompile(`(?i)(paper\s+jam|media\s+jam|jam\s+in\s+tray|media-jam|paper-jam)`),
