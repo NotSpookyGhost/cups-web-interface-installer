@@ -114,6 +114,9 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
   // Keyed by row ID, so they stay with their row as new rows arrive.
   const [expandedDiagnostics, setExpandedDiagnostics] = useState<Record<string, boolean>>({});
   const [openDetails, setOpenDetails] = useState<Record<string, boolean>>({});
+  // Timeline lists runs of repeats as they happened; Summary folds each kind
+  // of entry into one row, most frequent first.
+  const [summaryView, setSummaryView] = useState<boolean>(false);
 
   // What the list shows, apart from its length; a row's details read the same.
   const filters = useMemo<LogsQuery>(
@@ -124,8 +127,9 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
       cause: causeFilter,
       printer: printerFilter,
       job: jobFilter,
+      byKind: summaryView,
     }),
-    [levelFilter, periodHours, appliedSearch, causeFilter, printerFilter, jobFilter],
+    [levelFilter, periodHours, appliedSearch, causeFilter, printerFilter, jobFilter, summaryView],
   );
 
   const fetchLogs = useCallback(async () => {
@@ -192,8 +196,12 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
     setOpenDetails((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  // The server has already filtered and grouped; show the newest first.
-  const rows = useMemo(() => [...logRows].reverse(), [logRows]);
+  // The server has already filtered and grouped; show the newest first, or
+  // in the summary the most frequent.
+  const rows = useMemo(() => {
+    const newest = [...logRows].reverse();
+    return summaryView ? newest.sort((a, b) => b.count - a.count) : newest;
+  }, [logRows, summaryView]);
   // How many entries the rows shown hold.
   const entriesShown = useMemo(() => logRows.reduce((n, r) => n + r.count, 0), [logRows]);
 
@@ -525,6 +533,30 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
             {summary?.truncated && ' (the log is too large to read in full, so the counts may be higher)'}
           </span>
           <div className="flex items-center gap-1">
+          <div role="group" aria-label="List as" className="inline-flex p-0.5 mr-1 rounded-lg bg-slate-100 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700">
+            {[
+              { summary: false, label: 'Timeline', title: 'Every entry in order, newest first, with repeats in a row folded' },
+              { summary: true, label: 'Summary', title: 'One row for each kind of entry over the whole period, whatever the job, most frequent first' },
+            ].map((o) => (
+              <button
+                key={o.label}
+                type="button"
+                aria-pressed={summaryView === o.summary}
+                title={o.title}
+                onClick={() => {
+                  setSummaryView(o.summary);
+                  setLineCount(LINE_STEPS[0]);
+                }}
+                className={`px-2.5 py-0.5 text-xs font-medium rounded-md cursor-pointer transition-colors ${
+                  summaryView === o.summary
+                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             onClick={handleDownload}
@@ -587,7 +619,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
               )}
             </div>
           ) : (
-            rows.map(({ id, entry, count, first_raw_date: firstRawDate, printers = [], printer_count: printerCount = 0 }) => {
+            rows.map(({ id, entry, count, first_raw_date: firstRawDate, printers = [], printer_count: printerCount = 0, job_count: jobCount = 0, bursts = 0 }) => {
               const hasDiag = !!entry.diagnostic;
               const isExpanded = expandedDiagnostics[id] ?? true;
               const detailsOpen = !!openDetails[id];
@@ -612,7 +644,9 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
               const stamp = splitLogTimestamp(entry.raw_date || '');
               const repeated = count > 1;
               const oldestStamp = repeated ? splitLogTimestamp(firstRawDate || '') : null;
-              const repeatTitle = `Logged ${count} times in a row, from ${firstRawDate} to ${entry.raw_date}`;
+              const repeatTitle = summaryView
+                ? `Logged ${count} times${bursts > 1 ? ` in ${bursts} bursts` : ''}, from ${firstRawDate} to ${entry.raw_date}`
+                : `Logged ${count} times in a row, from ${firstRawDate} to ${entry.raw_date}`;
 
               return (
                 <div
@@ -643,7 +677,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                           <span className="text-slate-900 dark:text-slate-200">{stamp.time}</span>
                           {/* A repeated row covers a span of time: say where it starts. */}
                           {repeated && (
-                            <span className="font-sans font-semibold text-slate-700 dark:text-slate-300">
+                            <span className="font-sans font-semibold text-slate-700 dark:text-slate-300 whitespace-normal">
                               from {oldestStamp?.date && oldestStamp.date !== stamp.date ? `${oldestStamp.date} ` : ''}
                               {oldestStamp?.time ?? firstRawDate}
                             </span>
@@ -675,6 +709,11 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                           {count.toLocaleString()}×
                         </button>
                       )}
+                      {bursts > 1 && (
+                        <span className="font-sans text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap" title={repeatTitle}>
+                          {bursts} bursts
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex items-start gap-2 flex-wrap min-w-0">
@@ -697,7 +736,11 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                         </button>
                       )}
 
-                      {entry.job_id && (
+                      {jobCount > 1 ? (
+                        <span className="text-xs px-2 py-0.5 rounded font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shrink-0">
+                          {jobCount} jobs
+                        </span>
+                      ) : entry.job_id && (
                         <button
                           type="button"
                           onClick={() => narrowTo(printerFilter, entry.job_id || '')}

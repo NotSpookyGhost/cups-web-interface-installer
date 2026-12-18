@@ -527,3 +527,42 @@ func TestBuildLogsResponseRowDetail(t *testing.T) {
 		t.Error("an unknown row has details")
 	}
 }
+
+func TestGroupEntriesByKind(t *testing.T) {
+	now := time.Now().Add(-time.Hour)
+	at := func(s int) time.Time { return now.Add(time.Duration(s) * time.Second) }
+	notPossible := func(client int, queue string) string {
+		return fmt.Sprintf("[Client %d] Returning IPP client-error-not-possible for CUPS-Add-Modify-Printer (ipp://localhost:631/printers/%s) from localhost.", client, queue)
+	}
+	log := logLine("E", at(0), notPossible(1, "Office")) +
+		logLine("E", at(1), notPossible(2, "Lab")) +
+		logLine("E", at(2), "[Job 7] The printer is not responding.") +
+		logLine("E", at(3), "[Job 8] The printer is not responding.") +
+		logLine("E", at(4), notPossible(3, "Office")) + // the same kind, back again
+		logLine("W", at(5), "[Job 8] The printer is not responding.") // another level: another kind
+	entries := ParseLogEntries(log)
+
+	runs := groupEntries(entries, false)
+	kinds := groupEntries(entries, true)
+	if len(runs) != 5 || len(kinds) != 3 {
+		t.Fatalf("%d runs and %d kinds, want 5 and 3", len(runs), len(kinds))
+	}
+	// Oldest first by when each was last seen: not responding, the requests, the warning.
+	notResponding, requests := kinds[0], kinds[1]
+	if notResponding.Count != 2 || notResponding.JobCount != 2 || notResponding.Bursts != 1 {
+		t.Errorf("not responding: %d lines, %d jobs, %d bursts; want 2, 2, 1", notResponding.Count, notResponding.JobCount, notResponding.Bursts)
+	}
+	if requests.Count != 3 || requests.Bursts != 2 || requests.PrinterCount != 2 || !strings.Contains(requests.FirstRawDate, at(0).Format("15:04:05")) {
+		t.Errorf("requests: %d lines, %d bursts, %d printers, first %s; want 3, 2, 2, the first time", requests.Count, requests.Bursts, requests.PrinterCount, requests.FirstRawDate)
+	}
+	if !strings.HasPrefix(requests.ID, "p") || !strings.HasPrefix(runs[0].ID, "r") {
+		t.Errorf("IDs %s and %s: want p for a kind and r for a run", requests.ID, runs[0].ID)
+	}
+
+	// A kind's details cover all of it, wherever it is.
+	since := now.Add(-time.Minute)
+	res := BuildLogsResponse(entries, LogQuery{Lines: 100, Level: "all", Hours: 24, Group: true, ByKind: true, Row: requests.ID}, since, false)
+	if res.Detail == nil || len(res.Detail.Lines) != 3 || res.Detail.PrinterCount != 2 {
+		t.Errorf("detail = %+v, want 3 lines on 2 printers", res.Detail)
+	}
+}

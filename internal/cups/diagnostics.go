@@ -360,6 +360,7 @@ func ParseLogEntries(content string) []LogEntry {
 	attributeJobPrinters(entries)
 	for i := range entries {
 		entries[i].repeatKey = logRepeatKey(entries[i])
+		entries[i].patternKey = logPatternKey(entries[i])
 	}
 	return entries
 }
@@ -411,48 +412,89 @@ func logRepeatKey(e LogEntry) string {
 	return e.Level + "\x00" + e.JobID + "\x00" + msg
 }
 
+// logPatternKey is what all entries of one kind share, wherever they are in
+// the log: the repeat key without the job, so "[Job 80] The printer is not
+// responding." and the same line of job 81 are one kind.
+func logPatternKey(e LogEntry) string {
+	return e.Level + "\x00" + jobInMsg.ReplaceAllString(clientInMsg.ReplaceAllString(
+		printerPathInMsg.ReplaceAllString(e.Message, "/printers/*"), "[Client]"), "[Job]")
+}
+
 // maxRowPrinters is the most queue names a row lists; PrinterCount has the rest.
 const maxRowPrinters = 20
 
 // groupRepeats folds runs of entries with the same repeat key into rows.
 // entries and rows are oldest first.
 func groupRepeats(entries []LogEntry) []LogRow {
+	return groupEntries(entries, false)
+}
+
+// groupEntries folds entries into rows: runs of repeats, or with byKind every
+// entry of one kind (logPatternKey) in one row, wherever it is. entries are
+// oldest first, and so are the rows, by their newest entry.
+func groupEntries(entries []LogEntry, byKind bool) []LogRow {
 	var rows []LogRow
 	var lastKey string
-	var seen map[string]bool   // the printers of the last row
-	starts := map[string]int{} // rows so far per key and first time, for IDs
+	rowOf := map[string]int{}         // byKind: the row of each kind
+	seen := map[int]map[string]bool{} // the printers and jobs of each row
+	starts := map[string]int{}        // runs so far per key and first time, for IDs
 	for i, e := range entries {
-		key := e.repeatKey
-		if key == "" { // not parsed from a file, as in mock mode
+		var key string
+		if byKind {
+			if key = e.patternKey; key == "" { // not parsed from a file, as in mock mode
+				key = logPatternKey(e)
+			}
+		} else if key = e.repeatKey; key == "" {
 			key = logRepeatKey(e)
 		}
-		if len(rows) == 0 || key != lastKey {
-			// The ID names the run by its message and first line, so it stays
-			// the same while the run grows and new rows are added after it.
-			start := key + "\x00" + e.RawDate
-			n := starts[start]
-			starts[start]++
-			rows = append(rows, LogRow{ID: logRowID("r", start, fmt.Sprint(n)), FirstRawDate: e.RawDate})
-			lastKey = key
-			seen = nil
+		ri, ok := rowOf[key]
+		if !byKind {
+			ri, ok = len(rows)-1, len(rows) > 0 && key == lastKey
 		}
-		r := &rows[len(rows)-1]
+		if !ok {
+			// The ID names the row by its message, and a run also by its
+			// first line, so it stays the same while the row grows and new
+			// rows are added after it.
+			id := logRowID("p", key)
+			if !byKind {
+				start := key + "\x00" + e.RawDate
+				id = logRowID("r", start, fmt.Sprint(starts[start]))
+				starts[start]++
+			}
+			ri = len(rows)
+			rows = append(rows, LogRow{ID: id, FirstRawDate: e.RawDate})
+			rowOf[key] = ri
+			seen[ri] = map[string]bool{}
+		}
+		r := &rows[ri]
+		if byKind && key != lastKey {
+			r.Bursts++
+		}
+		lastKey = key
 		r.Entry = e
 		r.Count++
 		r.members = append(r.members, i)
-		if e.Printer != "" && !seen[e.Printer] {
-			if seen == nil {
-				seen = map[string]bool{}
-			}
-			seen[e.Printer] = true
+		if e.Printer != "" && !seen[ri]["p"+e.Printer] {
+			seen[ri]["p"+e.Printer] = true
 			r.PrinterCount++
 			r.Printers = append(r.Printers, e.Printer)
+		}
+		if e.JobID != "" && !seen[ri]["j"+e.JobID] {
+			seen[ri]["j"+e.JobID] = true
+			r.JobCount++
 		}
 	}
 	for i := range rows {
 		if p := rows[i].Printers; len(p) > maxRowPrinters {
 			rows[i].Printers = p[:maxRowPrinters:maxRowPrinters]
 		}
+	}
+	if byKind {
+		// By when each kind was last seen, as the list of runs is.
+		sort.SliceStable(rows, func(a, b int) bool {
+			ma, mb := rows[a].members, rows[b].members
+			return ma[len(ma)-1] < mb[len(mb)-1]
+		})
 	}
 	return rows
 }
@@ -720,7 +762,7 @@ func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncate
 		maxLines = 100
 	}
 	if q.Group {
-		rows := groupRepeats(matched)
+		rows := groupEntries(matched, q.ByKind)
 		res := &LogsResponse{Entries: []LogEntry{}, Matched: len(matched), MatchedRows: len(rows), Summary: summary}
 		if q.Row != "" {
 			for _, r := range rows {

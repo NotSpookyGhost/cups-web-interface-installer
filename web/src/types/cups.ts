@@ -70,6 +70,10 @@ export interface LogRow {
   /** The queues the run names, in its order, up to 20; printer_count counts them all. */
   printers?: string[];
   printer_count?: number;
+  /** How many jobs the row's entries name. */
+  job_count?: number;
+  /** When grouped by kind: how many runs the entries make, so how often it came back. */
+  bursts?: number;
 }
 
 /** How many of a row's entries name one printer or job. */

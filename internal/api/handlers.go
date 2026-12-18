@@ -642,8 +642,10 @@ func (s *Server) handleGetSystemLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// row asks for the details of one row of the grouped list.
-	group := r.URL.Query().Get("group") == "1"
+	// group=1 lists runs of repeats, group=kind every entry of one kind in
+	// one row; row asks for the details of one row of either.
+	groupBy := r.URL.Query().Get("group")
+	group := groupBy == "1" || groupBy == "kind"
 	row := r.URL.Query().Get("row")
 	if row != "" && (!group || !logRowID.MatchString(row)) {
 		writeError(w, http.StatusBadRequest, "invalid row")
@@ -659,8 +661,9 @@ func (s *Server) handleGetSystemLogs(w http.ResponseWriter, r *http.Request) {
 		Search:  search,
 		Cause:   cause,
 		// group=1 lists rows of repeated entries, as the logs page shows them.
-		Group: group,
-		Row:   row,
+		Group:  group,
+		ByKind: groupBy == "kind",
+		Row:    row,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -682,8 +685,9 @@ const (
 // logCauseCode is the form of a diagnostic code, such as "filter_failed".
 var logCauseCode = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
 
-// logRowID is the form of a row ID of the grouped logs list.
-var logRowID = regexp.MustCompile(`^r[0-9a-f]{16}$`)
+// logRowID is the form of a row ID of the grouped logs list: r for a run,
+// p for a kind.
+var logRowID = regexp.MustCompile(`^[rp][0-9a-f]{16}$`)
 
 // logJobID is the form of a CUPS job ID.
 var logJobID = regexp.MustCompile(`^[0-9]{1,10}$`)

@@ -42,17 +42,20 @@ type LogEntry struct {
 	// repeatKey is what repeats of this entry share; see logRepeatKey. It is
 	// worked out once, when the log file is parsed.
 	repeatKey string
+	// patternKey is what all entries of its kind share; see logPatternKey.
+	patternKey string
 }
 
 // LogRow is one row of the logs list: a run of entries that repeat the same
-// message (see logRepeatKey), newest last in the log.
+// message (see logRepeatKey), or with LogQuery.ByKind every entry of one kind
+// (see logPatternKey).
 type LogRow struct {
 	// ID names the row from one request to the next, for asking for its
 	// details (LogQuery.Row).
 	ID string `json:"id"`
 	// Entry is the newest entry of the run.
 	Entry LogEntry `json:"entry"`
-	// Count is how many entries the run holds; 1 for an entry that doesn't repeat.
+	// Count is how many entries the row holds; 1 for an entry that doesn't repeat.
 	Count int `json:"count"`
 	// FirstRawDate is the time of the oldest entry, as CUPS wrote it.
 	FirstRawDate string `json:"first_raw_date"`
@@ -60,6 +63,11 @@ type LogRow struct {
 	// reached them, at most maxRowPrinters of them; PrinterCount counts them all.
 	Printers     []string `json:"printers,omitempty"`
 	PrinterCount int      `json:"printer_count,omitempty"`
+	// JobCount is how many jobs the row's entries name.
+	JobCount int `json:"job_count,omitempty"`
+	// Bursts, with ByKind, is how many runs the row's entries make: how
+	// often the problem came back.
+	Bursts int `json:"bursts,omitempty"`
 
 	// members are the indexes of the row's entries in the list grouped.
 	members []int
@@ -138,6 +146,9 @@ type LogQuery struct {
 	// Group lists rows of repeated entries instead of entries, and Lines then
 	// counts rows, so a burst of one message can't fill the list.
 	Group bool
+	// ByKind, when grouping, folds every entry of one kind into one row,
+	// whatever its job or wherever it is in the period, not just runs.
+	ByKind bool
 	// Row, when grouping, asks for the details of the row with this ID
 	// (LogsResponse.Detail) instead of the list.
 	Row string
