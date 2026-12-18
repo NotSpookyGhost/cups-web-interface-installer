@@ -496,6 +496,13 @@ func TestBuildLogsResponseRowDetail(t *testing.T) {
 	if !strings.Contains(d.Lines[0].Message, "[Client 0]") || !strings.Contains(d.Lines[len(d.Lines)-1].Message, "[Client 49]") {
 		t.Errorf("lines run %q to %q; want the oldest and newest", d.Lines[0].Message, d.Lines[len(d.Lines)-1].Message)
 	}
+	// AllLines, for copying, lists every one, in order.
+	qa := q
+	qa.AllLines = true
+	if a := BuildLogsResponse(entries, qa, since, false).Detail; a == nil || len(a.Lines) != 50 || a.Omitted != 0 ||
+		!strings.Contains(a.Lines[25].Message, "[Client 25]") {
+		t.Errorf("all lines: %+v; want all 50, none omitted", a)
+	}
 	if d.PrinterCount != 3 || fmt.Sprint(d.Printers) != "[{Lab 20} {Office 20} {Test 10}]" {
 		t.Errorf("printers = %v (%d)", d.Printers, d.PrinterCount)
 	}

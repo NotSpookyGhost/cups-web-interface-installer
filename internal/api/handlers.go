@@ -651,6 +651,12 @@ func (s *Server) handleGetSystemLogs(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid row")
 		return
 	}
+	// all=1 asks for all of a row's own lines, for copying them.
+	allLines := r.URL.Query().Get("all")
+	if allLines != "" && (allLines != "1" || row == "") {
+		writeError(w, http.StatusBadRequest, "all must be 1, with row")
+		return
+	}
 
 	// from and to (Unix seconds) zoom into part of the period; hide lists
 	// kinds to leave out.
@@ -688,12 +694,13 @@ func (s *Server) handleGetSystemLogs(w http.ResponseWriter, r *http.Request) {
 		Search:  search,
 		Cause:   cause,
 		// group=1 lists rows of repeated entries, as the logs page shows them.
-		From:   from,
-		To:     to,
-		Hide:   hide,
-		Group:  group,
-		ByKind: groupBy == "kind",
-		Row:    row,
+		From:     from,
+		To:       to,
+		Hide:     hide,
+		Group:    group,
+		ByKind:   groupBy == "kind",
+		Row:      row,
+		AllLines: allLines == "1",
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())

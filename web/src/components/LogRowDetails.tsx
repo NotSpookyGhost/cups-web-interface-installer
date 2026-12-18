@@ -79,6 +79,23 @@ export const LogRowDetails: React.FC<LogRowDetailsProps> = ({ filters, rowId, co
                 detail.lines.map((e) => formatLogLine(e, withPrinter)),
                 detail.omitted ?? 0,
               )}
+              // The box shows a few; Copy reads and copies all of them.
+              copyAll={
+                detail.omitted
+                  ? {
+                      count: detail.count,
+                      read: async () => {
+                        const res = await apiClient.getLogs({ ...filters, lines: 1, group: true, row: rowId, allLines: true });
+                        const all = res.detail;
+                        if (!all) throw new Error('That row is no longer in the log');
+                        return withOmitted(
+                          all.lines.map((e) => formatLogLine(e, withPrinter)),
+                          all.omitted ?? 0,
+                        );
+                      },
+                    }
+                  : undefined
+              }
             />
           )}
           <LineBox
@@ -128,14 +145,37 @@ function withOmitted(lines: string[], omitted: number): string[] {
   return [...lines.slice(0, half), `… ${omitted.toLocaleString()} more lines …`, ...lines.slice(half)];
 }
 
-const LineBox: React.FC<{ title: string; lines: string[]; empty?: string }> = ({ title, lines, empty }) => {
-  const [copied, setCopied] = useState(false);
+const LineBox: React.FC<{
+  title: string;
+  lines: string[];
+  empty?: string;
+  /** When the box shows only some lines: how many there are, and how to read them all. */
+  copyAll?: { count: number; read: () => Promise<string[]> };
+}> = ({ title, lines, empty, copyAll }) => {
+  const [state, setState] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle');
 
-  const copy = () => {
-    navigator.clipboard.writeText(lines.join('\n'));
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const copy = async () => {
+    setState('copying');
+    try {
+      const text = (copyAll ? await copyAll.read() : lines).join('\n');
+      await navigator.clipboard.writeText(text);
+      setState('copied');
+    } catch {
+      setState('failed');
+    }
+    setTimeout(() => setState('idle'), 2000);
   };
+
+  const label =
+    state === 'copying'
+      ? 'Copying…'
+      : state === 'copied'
+        ? 'Copied'
+        : state === 'failed'
+          ? "Couldn't copy"
+          : copyAll
+            ? `Copy all ${copyAll.count.toLocaleString()}`
+            : 'Copy';
 
   return (
     <div>
@@ -145,10 +185,11 @@ const LineBox: React.FC<{ title: string; lines: string[]; empty?: string }> = ({
           <button
             type="button"
             onClick={copy}
+            disabled={state === 'copying'}
             className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer transition-colors"
           >
-            {copied ? <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" aria-hidden="true" /> : <Copy className="h-3 w-3" aria-hidden="true" />}
-            <span>{copied ? 'Copied' : 'Copy'}</span>
+            {state === 'copied' ? <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" aria-hidden="true" /> : <Copy className="h-3 w-3" aria-hidden="true" />}
+            <span aria-live="polite">{label}</span>
           </button>
         )}
       </div>

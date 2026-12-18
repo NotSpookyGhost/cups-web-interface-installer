@@ -176,6 +176,9 @@ type LogQuery struct {
 	// Row, when grouping, asks for the details of the row with this ID
 	// (LogsResponse.Detail) instead of the list.
 	Row string
+	// AllLines, with Row, lists all of the row's own lines, up to
+	// maxDetailAllLines, rather than its first and last few: for copying.
+	AllLines bool
 }
 
 // LogsResponse is the logs page's data: the entries to list and the counts.
