@@ -2,6 +2,7 @@ package cups
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"strings"
@@ -300,5 +301,41 @@ WARN: old style warning
 	}
 	if strings.Join(warnings, "|") != strings.Join(wantW, "|") {
 		t.Errorf("warnings = %q, want %q", warnings, wantW)
+	}
+}
+
+func TestPPDReadFailures(t *testing.T) {
+	exitWith := func(code int) error {
+		err := exec.Command("sh", "-c", fmt.Sprintf("exit %d", code)).Run()
+		if err == nil {
+			t.Fatal("expected an exit error")
+		}
+		return err
+	}
+	formatOut := "x.ppd: FAIL\n      **FAIL**  Unable to open PPD file - Missing *PPD-Adobe-4.x header on line 1.\n"
+	conformanceOut := "      **FAIL**  Bad FileVersion “11.10.1A”\n        WARN    Size “A3JIS” should be the Adobe standard name “A3”.\n"
+	tests := []struct {
+		name     string
+		runErr   error
+		timedOut bool
+		out      string
+		want     string // "" means accepted
+	}{
+		{"passes", nil, false, "", ""},
+		{"conformance details only: accepted, nothing reported", exitWith(4), false, conformanceOut, ""},
+		{"not a readable PPD: reason shown", exitWith(3), false, formatOut, "Missing *PPD-Adobe-4.x header"},
+		{"failure without a reason", exitWith(2), false, "", "couldn't be read as a PPD"},
+		{"timeout", exitWith(1), true, "", "took too long"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := strings.Join(ppdReadFailures(tt.runErr, tt.timedOut, tt.out), "|")
+			if tt.want == "" && got != "" {
+				t.Fatalf("got %q, want none", got)
+			}
+			if !strings.Contains(got, tt.want) {
+				t.Fatalf("got %q, want it to contain %q", got, tt.want)
+			}
+		})
 	}
 }

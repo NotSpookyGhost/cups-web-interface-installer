@@ -1279,11 +1279,8 @@ func (a *CLIAdapter) ValidatePPD(content []byte) (*PPDValidationResult, error) {
 	cmd.Stderr = &stderr
 	runErr := cmd.Run()
 
-	outStr := stdout.String() + "\n" + stderr.String()
-	warnings, failures := parseCupstestppd(outStr)
-	if runErr != nil && len(failures) == 0 {
-		failures = append(failures, "cupstestppd rejected the file: "+runErr.Error())
-	}
+	failures := ppdReadFailures(runErr, ctx.Err() != nil, stdout.String()+"\n"+stderr.String())
+	var warnings []string
 	model := "Custom PostScript Printer"
 
 	// Try extracting ModelName from raw content
@@ -1303,7 +1300,7 @@ func (a *CLIAdapter) ValidatePPD(content []byte) (*PPDValidationResult, error) {
 	warnings = append(warnings, secWarnings...)
 	failures = append(failures, secErrors...)
 
-	valid := runErr == nil && len(failures) == 0
+	valid := len(failures) == 0
 
 	return &PPDValidationResult{
 		Valid:    valid,
@@ -1311,6 +1308,31 @@ func (a *CLIAdapter) ValidatePPD(content []byte) (*PPDValidationResult, error) {
 		Warnings: warnings,
 		Errors:   failures,
 	}, nil
+}
+
+// cupstestppdConformance is cupstestppd's exit status when the file is a
+// readable PPD that only falls short of the PPD specification in details.
+const cupstestppdConformance = 4
+
+// ppdReadFailures says why an upload can't be used as a PPD, from how
+// cupstestppd -v ended; nil means it can. Like CUPS itself, which only checks
+// that the file starts "*PPD-Adobe", it doesn't object to conformance
+// details: genuine vendor drivers, and the PPDs macOS makes for AirPrint
+// printers, often fail them and work.
+func ppdReadFailures(runErr error, timedOut bool, out string) []string {
+	var exitErr *exec.ExitError
+	switch {
+	case runErr == nil:
+		return nil
+	case timedOut:
+		return []string{"checking the file took too long"}
+	case errors.As(runErr, &exitErr) && exitErr.ExitCode() == cupstestppdConformance:
+		return nil
+	}
+	if _, failures := parseCupstestppd(out); len(failures) > 0 {
+		return failures
+	}
+	return []string{"the file couldn't be read as a PPD"}
 }
 
 // parseCupstestppd collects the failures and warnings in cupstestppd -v
