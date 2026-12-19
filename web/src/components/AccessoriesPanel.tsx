@@ -254,7 +254,7 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
     try {
       finish(await api.resetAccessories(printerName), 'Manual settings removed. The queue has the values it had before them.');
     } catch (err) {
-      fail(err, 'Failed to reset accessories');
+      fail(err, "Couldn't undo the manual settings");
     } finally {
       setSaving(false);
     }
@@ -566,7 +566,7 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
                   type="button"
                   onClick={() => startConfirm('reset')}
                   disabled={!report.has_overrides || saving}
-                  title={report.has_overrides ? undefined : 'No manual settings to reset'}
+                  title={report.has_overrides ? undefined : 'No manual settings to undo'}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
@@ -596,7 +596,7 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
                 >
                   {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
-                  <span>{confirming === 'save' ? 'Save to CUPS' : 'Reset'}</span>
+                  <span>{confirming === 'save' ? 'Save to CUPS' : 'Undo'}</span>
                 </button>
               ) : (
                 <button
