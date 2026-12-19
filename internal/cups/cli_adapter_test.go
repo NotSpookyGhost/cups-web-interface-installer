@@ -64,8 +64,10 @@ func TestCLIAdapterAddAndRemoveKyoceraPrinter(t *testing.T) {
 	selectedDriver := drivers[0].Name
 	testQueue := "CUPS_webui_Kyocera_TestQueue"
 
-	// Ensure cleanup in case of prior run
+	// Ensure cleanup in case of prior run, and after this one even if it
+	// fails partway.
 	_ = adapter.DeletePrinter(testQueue)
+	t.Cleanup(func() { _ = adapter.DeletePrinter(testQueue) })
 
 	params := AddPrinterParams{
 		Name:        testQueue,
@@ -96,8 +98,10 @@ func TestCLIAdapterSetDefaultPrinter(t *testing.T) {
 	if err != nil || len(printers) == 0 {
 		t.Skip("no printers installed on this system")
 	}
-	// Put the default printer back afterwards. With none to begin with,
-	// lpadmin can't clear it again, so say so.
+	// Put the default printer back afterwards. SetDefaultPrinter also sets
+	// this account's own default (lpoptions -d), and "before" may be that
+	// rather than the system default, so both end up as "before". With no
+	// default to begin with, lpadmin can't clear it again, so say so.
 	before, err := adapter.GetSystemStatus()
 	if err != nil {
 		t.Fatalf("GetSystemStatus failed: %v", err)
@@ -169,6 +173,8 @@ func TestCLIAdapterSetPrinterOptions(t *testing.T) {
 				t.Errorf("couldn't set %s back to %q on %q: %v", firstOpt.Key, was, target, err)
 			}
 		})
+	} else {
+		t.Logf("%s on %q had no current value to put back; it is left as %q", firstOpt.Key, target, firstOpt.Choices[0].Name)
 	}
 
 	choice := firstOpt.Choices[0].Name

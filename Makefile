@@ -28,7 +28,7 @@ test:
 	go test -v ./...
 
 # Also runs the tests that change this Mac's CUPS: they add and delete a test
-# queue, and set the default printer and a printer option, then put them back.
+# queue, and set the default printer and a printer option, then set them back.
 test-live:
 	@echo "Running backend test suite, including tests that change this Mac's CUPS..."
 	CUPS_WEBUI_LIVE_TESTS=1 go test -v ./...
