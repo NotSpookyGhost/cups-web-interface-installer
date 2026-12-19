@@ -1062,9 +1062,9 @@ func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncate
 			return res
 		}
 		if q.ByKind {
-			// Summary lists the most frequent kinds, so keep those when
-			// cutting: least frequent first, as the newest are last in the
-			// timeline, and by when last seen among equals.
+			// Sort by count, ascending, so the cut below, which keeps the
+			// last rows, keeps the most frequent kinds; ties stay in the
+			// order they were last seen.
 			sort.SliceStable(rows, func(a, b int) bool { return rows[a].Count < rows[b].Count })
 		}
 		if len(rows) > maxLines {

@@ -192,8 +192,9 @@ type LogsResponse struct {
 	// can say "newest 100 of 2,341".
 	Matched int `json:"matched"`
 	// Rows, when the query groups, are the newest rows of matching entries,
-	// up to the line limit, oldest first; Entries is then empty. Left out of
-	// the JSON when there are none, as is MatchedRows.
+	// up to the line limit, oldest first; with ByKind, the most frequent
+	// kinds, least frequent first. Entries is then empty. Left out of the
+	// JSON when there are none, as is MatchedRows.
 	Rows []LogRow `json:"rows,omitempty"`
 	// MatchedRows is how many rows the matching entries make, when grouping.
 	MatchedRows int `json:"matched_rows,omitempty"`
