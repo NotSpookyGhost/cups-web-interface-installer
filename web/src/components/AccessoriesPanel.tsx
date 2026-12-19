@@ -304,7 +304,7 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 max-w-full">
           {editing ? (
             <Select
               id={id}
@@ -312,7 +312,7 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
               disabled={saving || confirming !== null}
               onChange={(e) => setDraft((prev) => ({ ...prev, [o.key]: e.target.value }))}
               compact
-              wrapperClassName="w-56"
+              wrapperClassName="w-56 min-w-0"
             >
               {o.choices.map((c) => (
                 <option key={c.name} value={c.name}>
