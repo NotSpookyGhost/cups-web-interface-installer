@@ -325,7 +325,15 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
               {choiceLabel(o, o.value)}
             </span>
           )}
-          <SourceBadge source={o.source} />
+          {editing ? (
+            // A slot as wide as the widest badge, so the dropdowns line up in
+            // one column whichever badge, if any, a row has.
+            <span className="w-36 shrink-0">
+              <SourceBadge source={o.source} />
+            </span>
+          ) : (
+            <SourceBadge source={o.source} />
+          )}
         </div>
       </li>
     );
