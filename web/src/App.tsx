@@ -467,66 +467,64 @@ export function App() {
         {activeTab === 'printers' && (
           <div id="tabpanel-printers" role="tabpanel" aria-labelledby="tab-printers" className="space-y-4">
             <ErrorBoundary where="the Printers tab">
-            <div className="space-y-4">
-            {rosettaRiskCount > 0 && (
-              <p className="text-sm text-slate-600 dark:text-slate-300">
-                <span className="font-semibold text-amber-600 dark:text-amber-400">
-                  {rosettaRiskCount} {rosettaRiskCount === 1 ? 'queue relies' : 'queues rely'} on Rosetta 2.
-                </span>{' '}
-                <button
-                  type="button"
-                  onClick={() => setIsFleetAuditOpen(true)}
-                  className="font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
-                >
-                  View the driver audit
-                </button>
-              </p>
-            )}
+              {rosettaRiskCount > 0 && (
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                  <span className="font-semibold text-amber-600 dark:text-amber-400">
+                    {rosettaRiskCount} {rosettaRiskCount === 1 ? 'queue relies' : 'queues rely'} on Rosetta 2.
+                  </span>{' '}
+                  <button
+                    type="button"
+                    onClick={() => setIsFleetAuditOpen(true)}
+                    className="font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+                  >
+                    View the driver audit
+                  </button>
+                </p>
+              )}
 
-            {loading && printers.length === 0 ? (
-              <div className="h-64 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-6 animate-pulse" />
-            ) : printers.length === 0 ? (
-              <div className="bg-white dark:bg-slate-800/90 rounded-2xl border border-slate-200 dark:border-slate-700 p-12 text-center text-slate-500 dark:text-slate-400">
-                <PrinterIcon className="w-10 h-10 mx-auto mb-3 opacity-40" aria-hidden="true" />
-                <p className="font-semibold text-base text-slate-900 dark:text-white">
-                  No Printers Configured
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  CUPS does not currently have any active printer destinations registered.
-                </p>
-              </div>
-            ) : (
-              <PrinterTable
-                printers={printers}
-                onPause={handlePausePrinter}
-                onResume={handleResumePrinter}
-                onSetDefault={handleSetDefaultPrinter}
-                onPurge={handlePurgePrinter}
-                onConfigure={(p, tab) => {
-                  setConfigModalPrinter(p);
-                  setConfigModalTab(tab || 'preferences');
-                  setIsConfigModalOpen(true);
-                }}
-                onDelete={(p) => {
-                  setDeleteModalPrinter(p);
-                  setIsDeleteModalOpen(true);
-                }}
-                onDuplicate={(p) => {
-                  setDuplicateModalPrinter(p);
-                  setDuplicateSession((n) => n + 1);
-                  setIsDuplicateOpen(true);
-                }}
-                onAddPrinter={() => setIsAddPrinterOpen(true)}
-                onOpenServerSettings={() => {
-                  setServerSettingsFocus(undefined);
-                  setIsServerSettingsOpen(true);
-                }}
-                onPrintTestPage={handlePrintTestPage}
-                onViewLogs={(p) => openLogs({ printer: p.name })}
-              />
-            )}
-            </div>
-          </ErrorBoundary>
+              {loading && printers.length === 0 ? (
+                <div className="h-64 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-6 animate-pulse" />
+              ) : printers.length === 0 ? (
+                <div className="bg-white dark:bg-slate-800/90 rounded-2xl border border-slate-200 dark:border-slate-700 p-12 text-center text-slate-500 dark:text-slate-400">
+                  <PrinterIcon className="w-10 h-10 mx-auto mb-3 opacity-40" aria-hidden="true" />
+                  <p className="font-semibold text-base text-slate-900 dark:text-white">
+                    No Printers Configured
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    CUPS does not currently have any active printer destinations registered.
+                  </p>
+                </div>
+              ) : (
+                <PrinterTable
+                  printers={printers}
+                  onPause={handlePausePrinter}
+                  onResume={handleResumePrinter}
+                  onSetDefault={handleSetDefaultPrinter}
+                  onPurge={handlePurgePrinter}
+                  onConfigure={(p, tab) => {
+                    setConfigModalPrinter(p);
+                    setConfigModalTab(tab || 'preferences');
+                    setIsConfigModalOpen(true);
+                  }}
+                  onDelete={(p) => {
+                    setDeleteModalPrinter(p);
+                    setIsDeleteModalOpen(true);
+                  }}
+                  onDuplicate={(p) => {
+                    setDuplicateModalPrinter(p);
+                    setDuplicateSession((n) => n + 1);
+                    setIsDuplicateOpen(true);
+                  }}
+                  onAddPrinter={() => setIsAddPrinterOpen(true)}
+                  onOpenServerSettings={() => {
+                    setServerSettingsFocus(undefined);
+                    setIsServerSettingsOpen(true);
+                  }}
+                  onPrintTestPage={handlePrintTestPage}
+                  onViewLogs={(p) => openLogs({ printer: p.name })}
+                />
+              )}
+            </ErrorBoundary>
           </div>
         )}
 
@@ -534,22 +532,20 @@ export function App() {
         {activeTab === 'jobs' && (
           <div id="tabpanel-jobs" role="tabpanel" aria-labelledby="tab-jobs" className="space-y-4">
             <ErrorBoundary where="the Print Jobs tab">
-            <div className="space-y-4">
-            <JobQueueTable
-              activeJobs={activeJobs}
-              completedJobs={completedJobs}
-              onCancelJob={handleCancelJob}
-              onHoldJob={handleHoldJob}
-              onReleaseJob={handleReleaseJob}
-              onRestartJob={handleRestartJob}
-              onViewLogs={(job) =>
-                // The job alone, not its printer too: once CUPS rotates away the
-                // line that names the printer, the job's other lines name none.
-                openLogs({ job: job.id, minPeriodHours: logPeriodCovering(job.submitted_at) })
-              }
-            />
-            </div>
-          </ErrorBoundary>
+              <JobQueueTable
+                activeJobs={activeJobs}
+                completedJobs={completedJobs}
+                onCancelJob={handleCancelJob}
+                onHoldJob={handleHoldJob}
+                onReleaseJob={handleReleaseJob}
+                onRestartJob={handleRestartJob}
+                onViewLogs={(job) =>
+                  // The job alone, not its printer too: once CUPS rotates away the
+                  // line that names the printer, the job's other lines name none.
+                  openLogs({ job: job.id, minPeriodHours: logPeriodCovering(job.submitted_at) })
+                }
+              />
+            </ErrorBoundary>
           </div>
         )}
 
@@ -557,24 +553,23 @@ export function App() {
         {activeTab === 'logs' && (
           <div id="tabpanel-logs" role="tabpanel" aria-labelledby="tab-logs">
             <ErrorBoundary key={logsScopeKey} where="the Logs tab">
-            <LogsViewer
-              key={logsScopeKey}
-              initialPrinter={logsScope.printer}
-              initialJob={logsScope.job}
-              minPeriodHours={logsScope.minPeriodHours}
-              liveStatus={(printer, job) => {
-                if (job) {
-                  const j = [...activeJobs, ...completedJobs].find((x) => x.id === job);
-                  return j ? { name: `Job #${j.id}${j.printer ? ` on ${j.printer}` : ''}`, state: j.state, reason: j.state_reason } : null;
-                }
-                const p = printers.find((x) => x.name.toLowerCase() === printer.toLowerCase());
-                return p ? { name: `Printer ${p.name}`, state: p.state, reason: p.state_message || undefined } : null;
-              }}
-              onOpenServerSettings={() => {
-                setServerSettingsFocus('log_level');
-                setIsServerSettingsOpen(true);
-              }}
-            />
+              <LogsViewer
+                initialPrinter={logsScope.printer}
+                initialJob={logsScope.job}
+                minPeriodHours={logsScope.minPeriodHours}
+                liveStatus={(printer, job) => {
+                  if (job) {
+                    const j = [...activeJobs, ...completedJobs].find((x) => x.id === job);
+                    return j ? { name: `Job #${j.id}${j.printer ? ` on ${j.printer}` : ''}`, state: j.state, reason: j.state_reason } : null;
+                  }
+                  const p = printers.find((x) => x.name.toLowerCase() === printer.toLowerCase());
+                  return p ? { name: `Printer ${p.name}`, state: p.state, reason: p.state_message || undefined } : null;
+                }}
+                onOpenServerSettings={() => {
+                  setServerSettingsFocus('log_level');
+                  setIsServerSettingsOpen(true);
+                }}
+              />
             </ErrorBoundary>
           </div>
         )}
