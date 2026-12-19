@@ -28,6 +28,7 @@ import { api } from '../api/client';
 import { DialogShell } from './DialogShell';
 import { AccessoriesPanel } from './AccessoriesPanel';
 import { installedCount } from '../utils/accessories';
+import { Select } from './Select';
 
 export type ConfigModalTab = 'preferences' | 'accessories' | 'audit' | 'details' | 'driver';
 
@@ -475,18 +476,19 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
                         </span>
                       </div>
 
-                      <select
+                      <Select
                         id={selectId}
                         value={currentValue}
                         onChange={(e) => handleValueChange(opt.key, e.target.value)}
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        compact
+                        wrapperClassName="w-full"
                       >
                         {opt.choices.map((choice) => (
                           <option key={choice.name} value={choice.name}>
                             {choice.label} {choice.name === opt.default_value ? '(Factory Default)' : ''}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </div>
                   );
                 })
