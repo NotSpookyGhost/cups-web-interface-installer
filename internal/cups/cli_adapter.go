@@ -877,7 +877,7 @@ func (a *CLIAdapter) SetPrinterDriver(name string, modelOrPPD string) error {
 	}
 
 	// A new PPD starts from the driver defaults. Keep the admin's manual
-	// accessory settings (they are only dropped by "Reset to detected values").
+	// accessory settings (they are only dropped by "Undo manual settings").
 	if err := a.accessories().ReapplyOverrides(name); err != nil {
 		return fmt.Errorf("driver updated, but manual accessory settings could not be re-applied: %w", err)
 	}

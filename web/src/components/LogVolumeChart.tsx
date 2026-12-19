@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import type { LogVolume } from '../types/cups';
 
 interface LogVolumeChartProps {
@@ -24,6 +24,10 @@ const plural = (n: number, one: string) => `${n.toLocaleString()} ${n === 1 ? on
  */
 export const LogVolumeChart: React.FC<LogVolumeChartProps> = ({ volume, onPick }) => {
   const [hover, setHover] = useState<number | null>(null);
+  // The chart is one tab stop: Tab reaches this bar (the newest at first),
+  // and the arrow keys, Home and End move between bars.
+  const [focusIndex, setFocusIndex] = useState<number | null>(null);
+  const barRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const start = Date.parse(volume.start);
   const stepMs = volume.step_seconds * 1000;
   const bars = volume.errors.map((errors, i) => ({
@@ -48,6 +52,21 @@ export const LogVolumeChart: React.FC<LogVolumeChartProps> = ({ volume, onPick }
 
   // A zoom swaps in fewer bars under a still mouse: forget a hover past the end.
   const hovered = hover !== null && hover < bars.length ? describe(hover) : null;
+  const tabStop = focusIndex !== null && focusIndex < bars.length ? focusIndex : bars.length - 1;
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const next =
+      e.key === 'ArrowLeft' ? tabStop - 1
+      : e.key === 'ArrowRight' ? tabStop + 1
+      : e.key === 'Home' ? 0
+      : e.key === 'End' ? bars.length - 1
+      : null;
+    if (next === null) return;
+    e.preventDefault();
+    const i = Math.max(0, Math.min(bars.length - 1, next));
+    setFocusIndex(i);
+    barRefs.current[i]?.focus();
+  };
   return (
     <div className="px-4 pt-3 pb-2 border-b border-slate-200 dark:border-slate-700">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5 text-xs text-slate-600 dark:text-slate-300">
@@ -78,16 +97,29 @@ export const LogVolumeChart: React.FC<LogVolumeChartProps> = ({ volume, onPick }
             <div>{hovered.counts}</div>
           </div>
         )}
-        <div className="flex items-end gap-[2px] h-14 border-b border-slate-300 dark:border-slate-600" onMouseLeave={() => setHover(null)}>
+        <div
+          role="group"
+          aria-label="Matching lines over time. Use the arrow keys to move between bars."
+          className="flex items-end gap-[2px] h-14 border-b border-slate-300 dark:border-slate-600"
+          onMouseLeave={() => setHover(null)}
+          onKeyDown={onKeyDown}
+        >
           {bars.map((b, i) => {
             const d = describe(i);
             return (
               <button
                 key={b.from}
+                ref={(el) => {
+                  barRefs.current[i] = el;
+                }}
                 type="button"
+                tabIndex={i === tabStop ? 0 : -1}
                 onClick={() => onPick(b.from / 1000, (b.from + stepMs) / 1000)}
                 onMouseEnter={() => setHover(i)}
-                onFocus={() => setHover(i)}
+                onFocus={() => {
+                  setHover(i);
+                  setFocusIndex(i);
+                }}
                 onBlur={() => setHover(null)}
                 aria-label={`${d.when}: ${d.counts}. Zoom in.`}
                 // The whole column is the target, not just the coloured part.
