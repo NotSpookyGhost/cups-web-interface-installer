@@ -275,9 +275,10 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
   const renderRow = (o: AccessoryOption) => {
     const id = `manual-acc-${o.key}`;
     const changed = editing && draft[o.key] !== o.value;
+    // On a narrow screen the controls wrap below the name, not crush it.
     return (
-      <li key={o.key} className="px-3 py-2 text-xs flex items-start justify-between gap-3">
-        <div className="min-w-0">
+      <li key={o.key} className="px-3 py-2 text-xs flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
+        <div className="flex-1 min-w-40">
           {editing ? (
             <label htmlFor={id} title={o.key} className="font-semibold text-slate-800 dark:text-slate-200">
               {o.label}

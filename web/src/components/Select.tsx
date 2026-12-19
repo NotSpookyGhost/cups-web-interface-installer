@@ -19,6 +19,7 @@ const SIZES = {
   compact: { select: 'h-8 pl-2.5 pr-7 text-xs', chevron: 'right-2 h-3 w-3' },
 };
 
+/** The app's dropdown: use it for every select, so they all look alike. */
 export const Select: React.FC<SelectProps> = ({
   wrapperClassName = '',
   className = '',
