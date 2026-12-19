@@ -49,7 +49,7 @@ type CLIAdapter struct {
 	Accessories *AccessoryManager
 	accOnce     sync.Once
 
-	dupMu sync.Mutex // one duplicate at a time, so two can't race for a name
+	queueMu sync.Mutex // one add or duplicate at a time, so two can't race for a name
 
 	logCache logFileCache // parsed error_log files, reused while unchanged
 
@@ -830,6 +830,19 @@ func (a *CLIAdapter) AddPrinter(params AddPrinterParams) error {
 		}
 	}
 
+	// Check the name again under the lock, just before lpadmin: lpadmin -p
+	// changes an existing queue, and the cleanup below must only ever remove
+	// a queue this call created.
+	a.queueMu.Lock()
+	defer a.queueMu.Unlock()
+	printers, err := a.GetPrinters()
+	if err != nil {
+		return fmt.Errorf("could not check for an existing queue with this name: %w", err)
+	}
+	if existing := FindPrinterFold(printers, params.Name); existing != nil {
+		return fmt.Errorf("%w: a printer queue named %q already exists; choose a different name or edit the existing printer", ErrQueueExists, existing.Name)
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), addPrinterStepsTime)
 	defer cancel()
 	if _, err := a.runCommand(ctx, "lpadmin", args...); err != nil {
@@ -851,6 +864,10 @@ func (a *CLIAdapter) AddPrinter(params AddPrinterParams) error {
 
 	return nil
 }
+
+// ErrQueueExists is returned when a queue with the requested name (compared
+// as CUPS does, ignoring case) already exists.
+var ErrQueueExists = errors.New("queue already exists")
 
 // addPrinterStepsTime bounds lpadmin when a queue is added. With the IPP
 // Everywhere driver lpadmin asks the printer for its capabilities and waits
@@ -1263,9 +1280,9 @@ func (a *CLIAdapter) ValidatePPD(content []byte) (*PPDValidationResult, error) {
 	runErr := cmd.Run()
 
 	outStr := stdout.String() + "\n" + stderr.String()
-	warnings, errors := parseCupstestppd(outStr)
-	if runErr != nil && len(errors) == 0 {
-		errors = append(errors, "cupstestppd rejected the file: "+runErr.Error())
+	warnings, failures := parseCupstestppd(outStr)
+	if runErr != nil && len(failures) == 0 {
+		failures = append(failures, "cupstestppd rejected the file: "+runErr.Error())
 	}
 	model := "Custom PostScript Printer"
 
@@ -1284,15 +1301,15 @@ func (a *CLIAdapter) ValidatePPD(content []byte) (*PPDValidationResult, error) {
 	// Security inspection for prohibited or hazardous directives (CVE-2024-47176 mitigation)
 	secWarnings, secErrors := InspectDangerousPPDDirectives(content)
 	warnings = append(warnings, secWarnings...)
-	errors = append(errors, secErrors...)
+	failures = append(failures, secErrors...)
 
-	valid := runErr == nil && len(errors) == 0
+	valid := runErr == nil && len(failures) == 0
 
 	return &PPDValidationResult{
 		Valid:    valid,
 		Model:    model,
 		Warnings: warnings,
-		Errors:   errors,
+		Errors:   failures,
 	}, nil
 }
 

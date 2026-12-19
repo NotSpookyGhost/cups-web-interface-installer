@@ -323,8 +323,8 @@ func (a *CLIAdapter) DuplicatePrinter(source string, params DuplicatePrinterPara
 	newName := strings.TrimSpace(params.NewName)
 	newURI := strings.TrimSpace(params.URI)
 
-	a.dupMu.Lock()
-	defer a.dupMu.Unlock()
+	a.queueMu.Lock()
+	defer a.queueMu.Unlock()
 
 	printers, err := a.GetPrinters()
 	if err != nil {

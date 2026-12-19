@@ -1719,3 +1719,23 @@ func TestValidatePPDUnpacksGzip(t *testing.T) {
 		t.Fatalf("a broken .gz got %d, want 400", wBad.Code)
 	}
 }
+
+// staleList hides every queue from GetPrinters, as if another add won the
+// race for a name after the handler's check.
+type staleList struct{ cups.Adapter }
+
+func (staleList) GetPrinters() ([]cups.Printer, error) { return nil, nil }
+
+func TestAddPrinterClashFoundByAdapterIsConflict(t *testing.T) {
+	srv := NewServer(staleList{cups.NewMockAdapter()}, nil, testSecretToken)
+	srv.peerIsSameUser = func(*http.Request) bool { return true }
+
+	body := `{"name":"office_laserjet_pro","uri":"socket://192.0.2.1:9100"}`
+	req := newTestReq(srv, "POST", "/api/v1/printers", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, req)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("got %d, want 409: %s", w.Code, w.Body.String())
+	}
+}

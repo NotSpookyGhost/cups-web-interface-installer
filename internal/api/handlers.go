@@ -332,6 +332,8 @@ func (s *Server) handleAddPrinter(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "failed to parse multipart form")
 			return
 		}
+		// Best effort: this only removes the form's temporary files, which are
+		// rarely written for uploads under the 10 MB memory limit.
 		defer r.MultipartForm.RemoveAll()
 		if err := json.Unmarshal([]byte(r.FormValue("params")), &params); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid request body")
@@ -406,7 +408,11 @@ func (s *Server) handleAddPrinter(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.adapter.AddPrinter(params); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		status := http.StatusInternalServerError
+		if errors.Is(err, cups.ErrQueueExists) {
+			status = http.StatusConflict
+		}
+		writeError(w, status, err.Error())
 		return
 	}
 
