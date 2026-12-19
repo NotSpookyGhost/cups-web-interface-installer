@@ -1,10 +1,28 @@
 package cups
 
 import (
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
 )
+
+// liveTestsEnv opts in to the tests that change this Mac's CUPS: they add
+// and delete a queue, set the default printer and change a printer's option.
+// They put back what they change, but a run that is interrupted may not.
+const liveTestsEnv = "CUPS_WEBUI_LIVE_TESTS"
+
+// requireLiveCUPS skips t unless liveTestsEnv is "1" and lpadmin is there,
+// so a plain "go test ./..." never changes the machine it runs on.
+func requireLiveCUPS(t *testing.T) {
+	t.Helper()
+	if os.Getenv(liveTestsEnv) != "1" {
+		t.Skipf("changes this Mac's CUPS; set %s=1 to run it (make test-live)", liveTestsEnv)
+	}
+	if _, err := exec.LookPath("lpadmin"); err != nil {
+		t.Skip("lpadmin not installed on this system")
+	}
+}
 
 func TestCLIAdapterGetDriversReal(t *testing.T) {
 	if _, err := exec.LookPath("lpinfo"); err != nil {
@@ -35,9 +53,7 @@ func TestCLIAdapterGetDriversReal(t *testing.T) {
 }
 
 func TestCLIAdapterAddAndRemoveKyoceraPrinter(t *testing.T) {
-	if _, err := exec.LookPath("lpadmin"); err != nil {
-		t.Skip("lpadmin not installed on this system")
-	}
+	requireLiveCUPS(t)
 
 	adapter := NewCLIAdapter()
 	drivers, err := adapter.GetDrivers("kyocera")
@@ -48,8 +64,10 @@ func TestCLIAdapterAddAndRemoveKyoceraPrinter(t *testing.T) {
 	selectedDriver := drivers[0].Name
 	testQueue := "CUPS_webui_Kyocera_TestQueue"
 
-	// Ensure cleanup in case of prior run
+	// Ensure cleanup in case of prior run, and after this one even if it
+	// fails partway.
 	_ = adapter.DeletePrinter(testQueue)
+	t.Cleanup(func() { _ = adapter.DeletePrinter(testQueue) })
 
 	params := AddPrinterParams{
 		Name:        testQueue,
@@ -73,15 +91,30 @@ func TestCLIAdapterAddAndRemoveKyoceraPrinter(t *testing.T) {
 }
 
 func TestCLIAdapterSetDefaultPrinter(t *testing.T) {
-	if _, err := exec.LookPath("lpadmin"); err != nil {
-		t.Skip("lpadmin not installed on this system")
-	}
+	requireLiveCUPS(t)
 
 	adapter := NewCLIAdapter()
 	printers, err := adapter.GetPrinters()
 	if err != nil || len(printers) == 0 {
 		t.Skip("no printers installed on this system")
 	}
+	// Put the default printer back afterwards. SetDefaultPrinter also sets
+	// this account's own default (lpoptions -d), and "before" may be that
+	// rather than the system default, so both end up as "before". With no
+	// default to begin with, lpadmin can't clear it again, so say so.
+	before, err := adapter.GetSystemStatus()
+	if err != nil {
+		t.Fatalf("GetSystemStatus failed: %v", err)
+	}
+	t.Cleanup(func() {
+		if before.DefaultPrinter == "" {
+			t.Logf("there was no default printer before; %q is the default now", printers[0].Name)
+			return
+		}
+		if err := adapter.SetDefaultPrinter(before.DefaultPrinter); err != nil {
+			t.Errorf("couldn't set the default printer back to %q: %v", before.DefaultPrinter, err)
+		}
+	})
 
 	target := printers[0].Name
 	err = adapter.SetDefaultPrinter(target)
@@ -114,9 +147,7 @@ func TestCLIAdapterSetDefaultPrinter(t *testing.T) {
 }
 
 func TestCLIAdapterSetPrinterOptions(t *testing.T) {
-	if _, err := exec.LookPath("lpadmin"); err != nil {
-		t.Skip("lpadmin not installed on this system")
-	}
+	requireLiveCUPS(t)
 
 	adapter := NewCLIAdapter()
 	printers, err := adapter.GetPrinters()
@@ -133,6 +164,17 @@ func TestCLIAdapterSetPrinterOptions(t *testing.T) {
 	firstOpt := opts.General[0]
 	if len(firstOpt.Choices) == 0 {
 		t.Skip("no choices for option")
+	}
+
+	// Put the option back afterwards.
+	if was := firstOpt.CurrentValue; was != "" {
+		t.Cleanup(func() {
+			if err := adapter.SetPrinterOptions(target, map[string]string{firstOpt.Key: was}); err != nil {
+				t.Errorf("couldn't set %s back to %q on %q: %v", firstOpt.Key, was, target, err)
+			}
+		})
+	} else {
+		t.Logf("%s on %q had no current value to put back; it is left as %q", firstOpt.Key, target, firstOpt.Choices[0].Name)
 	}
 
 	choice := firstOpt.Choices[0].Name
