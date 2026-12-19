@@ -739,20 +739,18 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
             title="Copy the log lines these filters cover, as CUPS wrote them, one per line (the newest 10,000 at most)"
             className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors disabled:opacity-50 cursor-pointer"
           >
-            {copyNote ? (
-              <span
-                aria-live="polite"
-                className={`inline-flex items-center gap-1.5 ${copyNote.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}
-              >
-                {copyNote.ok && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
-                {copyNote.text}
-              </span>
+            {copyNote?.ok ? (
+              <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             ) : (
-              <>
-                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{copying ? 'Copying…' : 'Copy lines'}</span>
-              </>
+              !copyNote && <Copy className="h-3.5 w-3.5" aria-hidden="true" />
             )}
+            {/* Always on the page, so screen readers announce what Copy did. */}
+            <span
+              aria-live="polite"
+              className={copyNote ? (copyNote.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400') : ''}
+            >
+              {copyNote ? copyNote.text : copying ? 'Copying…' : 'Copy lines'}
+            </span>
           </button>
           </div>
         </div>
