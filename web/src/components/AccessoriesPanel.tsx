@@ -18,6 +18,7 @@ import type {
 } from '../types/cups';
 import { api } from '../api/client';
 import { choiceLabel, isFitted } from '../utils/accessories';
+import { Select } from './Select';
 
 // Text from the feature brief; shown before every save.
 const WARNING_TEXT =
@@ -304,12 +305,13 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {editing ? (
-            <select
+            <Select
               id={id}
               value={draft[o.key] ?? o.value}
               disabled={saving || confirming !== null}
               onChange={(e) => setDraft((prev) => ({ ...prev, [o.key]: e.target.value }))}
-              className="w-56 px-2 py-1 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              compact
+              wrapperClassName="w-56"
             >
               {o.choices.map((c) => (
                 <option key={c.name} value={c.name}>
@@ -317,7 +319,7 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
                   {c.name === o.driver_default ? ' (driver default)' : ''}
                 </option>
               ))}
-            </select>
+            </Select>
           ) : (
             <span className={isFitted(o) ? 'text-slate-800 dark:text-slate-200 font-medium' : 'text-slate-500 dark:text-slate-400'}>
               {choiceLabel(o, o.value)}
