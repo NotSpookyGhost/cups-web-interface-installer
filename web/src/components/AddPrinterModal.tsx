@@ -191,7 +191,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
     }
 
     if (driverMode === 'upload' && (!ppdValidation || !ppdValidation.valid)) {
-      setError('A valid custom PPD file must be uploaded and pass Adobe specification checks.');
+      setError('Upload a PPD file that passes the check.');
       return;
     }
 
@@ -207,7 +207,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
         make: driverMode === 'catalog' && selectedDriver ? selectedDriver.make : undefined,
       };
 
-      await api.addPrinter(params);
+      await api.addPrinter(params, driverMode === 'upload' && uploadedFile ? uploadedFile : undefined);
       setCreatedPrinterName(finalName);
       onSuccess(finalName);
     } catch (err) {
@@ -844,14 +844,14 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                         {uploadedFile ? uploadedFile.name : 'Click to select custom PPD file (.ppd or .ppd.gz)'}
                       </p>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                        Pre-flight checked automatically against Adobe PPD Specification 4.3 using cupstestppd
+                        Checked that it's a readable PPD with no unsafe commands
                       </p>
                     </label>
 
                     {validatingPPD && (
                       <div className="p-3 text-center text-xs text-slate-500 dark:text-slate-400 flex items-center justify-center space-x-2">
                         <Loader2 className="w-4 h-4 animate-spin text-blue-500" aria-hidden="true" />
-                        <span>Validating PPD syntax with cupstestppd...</span>
+                        <span>Checking the PPD…</span>
                       </div>
                     )}
 

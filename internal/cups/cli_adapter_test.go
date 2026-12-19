@@ -1,6 +1,8 @@
 package cups
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"strings"
@@ -236,5 +238,104 @@ func TestModifyPrinterArgs(t *testing.T) {
 		if strings.Join(got, "\x00") != strings.Join(tc.want, "\x00") {
 			t.Errorf("%s:\n got  %q\n want %q", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestDescribeAddFailure(t *testing.T) {
+	cmdErr := &CommandError{Name: "lpadmin", Args: []string{"-p", "Q"}, Detail: "lpadmin: Unable to connect to \"192.0.2.13:631\""}
+	tests := []struct {
+		name     string
+		err      error
+		timedOut bool
+		model    string
+		want     []string
+		notWant  []string
+	}{
+		{"shows what CUPS said, not the command", cmdErr, false, "drv:///sample.drv/generic.ppd",
+			[]string{"failed to create printer: Unable to connect"}, []string{"lpadmin", "-p", "IPP Everywhere"}},
+		{"timeout says how long it waited", &CommandError{Name: "lpadmin", Detail: "signal: killed"}, true, "",
+			[]string{"didn't finish creating the queue within 45 seconds"}, []string{"signal: killed"}},
+		{"IPP Everywhere explains the printer must answer", cmdErr, false, "everywhere",
+			[]string{"Unable to connect", "printer must be on and reachable"}, nil},
+		{"other errors pass through", errors.New("boom"), false, "", []string{"failed to create printer: boom"}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := describeAddFailure(tt.err, tt.timedOut, tt.model)
+			for _, w := range tt.want {
+				if !strings.Contains(got, w) {
+					t.Errorf("%q doesn't contain %q", got, w)
+				}
+			}
+			for _, w := range tt.notWant {
+				if strings.Contains(got, w) {
+					t.Errorf("%q contains %q", got, w)
+				}
+			}
+		})
+	}
+}
+
+func TestCommandErrorKeepsItsMessage(t *testing.T) {
+	err := &CommandError{Name: "lpadmin", Args: []string{"-x", "Q"}, Detail: "No such printer"}
+	if got, want := err.Error(), "command lpadmin [-x Q] failed: No such printer"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestParseCupstestppd(t *testing.T) {
+	out := `KMC368.ppd:
+    DETAILED CONFORMANCE TEST RESULTS
+        PASS    DefaultImageableArea
+      **FAIL**  Bad FileVersion “11.10.1A”
+                REF: Page 56, section 5.3.
+        WARN    Size “A3JIS” should be the Adobe standard name “A3”.
+FAIL: old style failure
+WARN: old style warning
+`
+	warnings, failures := parseCupstestppd(out)
+	wantF := []string{"Bad FileVersion “11.10.1A”", "old style failure"}
+	wantW := []string{"Size “A3JIS” should be the Adobe standard name “A3”.", "old style warning"}
+	if strings.Join(failures, "|") != strings.Join(wantF, "|") {
+		t.Errorf("failures = %q, want %q", failures, wantF)
+	}
+	if strings.Join(warnings, "|") != strings.Join(wantW, "|") {
+		t.Errorf("warnings = %q, want %q", warnings, wantW)
+	}
+}
+
+func TestPPDReadFailures(t *testing.T) {
+	exitWith := func(code int) error {
+		err := exec.Command("sh", "-c", fmt.Sprintf("exit %d", code)).Run()
+		if err == nil {
+			t.Fatal("expected an exit error")
+		}
+		return err
+	}
+	formatOut := "x.ppd: FAIL\n      **FAIL**  Unable to open PPD file - Missing *PPD-Adobe-4.x header on line 1.\n"
+	conformanceOut := "      **FAIL**  Bad FileVersion “11.10.1A”\n        WARN    Size “A3JIS” should be the Adobe standard name “A3”.\n"
+	tests := []struct {
+		name     string
+		runErr   error
+		timedOut bool
+		out      string
+		want     string // "" means accepted
+	}{
+		{"passes", nil, false, "", ""},
+		{"conformance details only: accepted, nothing reported", exitWith(4), false, conformanceOut, ""},
+		{"not a readable PPD: reason shown", exitWith(3), false, formatOut, "Missing *PPD-Adobe-4.x header"},
+		{"failure without a reason", exitWith(2), false, "", "couldn't be read as a PPD"},
+		{"timeout", exitWith(1), true, "", "took too long"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := strings.Join(ppdReadFailures(tt.runErr, tt.timedOut, tt.out), "|")
+			if tt.want == "" && got != "" {
+				t.Fatalf("got %q, want none", got)
+			}
+			if !strings.Contains(got, tt.want) {
+				t.Fatalf("got %q, want it to contain %q", got, tt.want)
+			}
+		})
 	}
 }
