@@ -151,6 +151,8 @@ Run the Go test suite:
 make test
 ```
 
+`make test` leaves this Mac's CUPS alone. `make test-live` also runs the tests that change it: they add and delete a test queue, and set the default printer and a printer option, then put them back.
+
 ---
 
 ## Architecture

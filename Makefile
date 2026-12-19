@@ -1,4 +1,4 @@
-.PHONY: all build build-ui build-go build-universal build-all test run run-mock clean
+.PHONY: all build build-ui build-go build-universal build-all test test-live run run-mock clean
 
 all: build
 
@@ -26,6 +26,12 @@ build: build-universal
 test:
 	@echo "Running backend test suite..."
 	go test -v ./...
+
+# Also runs the tests that change this Mac's CUPS: they add and delete a test
+# queue, and set the default printer and a printer option, then put them back.
+test-live:
+	@echo "Running backend test suite, including tests that change this Mac's CUPS..."
+	CUPS_WEBUI_LIVE_TESTS=1 go test -v ./...
 
 run: build-go
 	./bin/cups-webui
