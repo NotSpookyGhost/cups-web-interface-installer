@@ -275,20 +275,26 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
   const renderRow = (o: AccessoryOption) => {
     const id = `manual-acc-${o.key}`;
     const changed = editing && draft[o.key] !== o.value;
-    // On a narrow screen the controls wrap below the name, not crush it.
+    // The name's line is as tall as the control beside it, so the two
+    // centre on each other; the badge sits with the name, so the values and
+    // dropdowns form one column. On a narrow screen the control wraps below.
+    const lineHeight = editing ? 'min-h-8' : 'min-h-6';
     return (
       <li key={o.key} className="px-3 py-2 text-xs flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
         <div className="flex-1 min-w-40">
-          {editing ? (
-            <label htmlFor={id} title={o.key} className="font-semibold text-slate-800 dark:text-slate-200">
-              {o.label}
-            </label>
-          ) : (
-            <span title={o.key} className="font-semibold text-slate-800 dark:text-slate-200">
-              {o.label}
-            </span>
-          )}
-          {changed && <span className="ml-2 text-violet-700 dark:text-violet-300">(changed)</span>}
+          <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${lineHeight}`}>
+            {editing ? (
+              <label htmlFor={id} title={o.key} className="font-semibold text-slate-800 dark:text-slate-200">
+                {o.label}
+              </label>
+            ) : (
+              <span title={o.key} className="font-semibold text-slate-800 dark:text-slate-200">
+                {o.label}
+              </span>
+            )}
+            <SourceBadge source={o.source} />
+            {changed && <span className="text-violet-700 dark:text-violet-300">(changed)</span>}
+          </div>
           {o.override && !o.override_replaced && (
             <p className="text-slate-500 dark:text-slate-400 mt-0.5">
               <span title="Recorded by this app on this Mac, for the account running it. A note, not an audit log.">
@@ -304,7 +310,7 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2 max-w-full">
+        <div className={`flex items-center max-w-full ${lineHeight}`}>
           {editing ? (
             <Select
               id={id}
@@ -325,15 +331,6 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
             <span className={isFitted(o) ? 'text-slate-800 dark:text-slate-200 font-medium' : 'text-slate-500 dark:text-slate-400'}>
               {choiceLabel(o, o.value)}
             </span>
-          )}
-          {editing ? (
-            // A slot as wide as the widest badge, so the dropdowns line up in
-            // one column whichever badge, if any, a row has.
-            <span className="w-36 shrink-0">
-              <SourceBadge source={o.source} />
-            </span>
-          ) : (
-            <SourceBadge source={o.source} />
           )}
         </div>
       </li>
