@@ -171,6 +171,7 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved }: Props) {
                     <div className="relative">
                       <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
                       <input id="defaults-search" type="search" className={`${fieldStyle} pl-9`} value={query}
+                        onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
                         onChange={event => setQuery(event.target.value)} placeholder="Search settings or available values" />
                     </div>
                   </div>

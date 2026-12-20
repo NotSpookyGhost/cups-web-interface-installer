@@ -2,6 +2,7 @@ package macos
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -9,10 +10,15 @@ import (
 	"runtime"
 	"strings"
 	"text/template"
+	"time"
 )
 
 const (
 	LaunchAgentLabel = "com.papercut.cups-webui"
+
+	// statusTimeout bounds the launchctl call that checks whether the service
+	// is running, so a stuck launchctl can't hang a status request.
+	statusTimeout = 5 * time.Second
 )
 
 // LaunchAgentStatus describes the state of the macOS LaunchAgent.
@@ -143,47 +149,8 @@ func Install(binaryPath string, port int, host string) error {
 	// Unload any previous running instance before replacing the binary on disk
 	_ = exec.Command("launchctl", "unload", plistPath).Run()
 
-	// Copy binary to ~/Library/Application Support/cups-webui/cups-webui.
-	// This ensures:
-	// 1. launchd executes outside of ~/Documents or ~/Downloads, preventing macOS TCC permission dialogs.
-	// 2. The background service persists independently of development or temporary build folders.
-	// 3. Writing to a temp file and renaming (new inode) avoids macOS arm64 vnode code-signature cache invalidation (SIGKILL) on upgrade.
-	targetBinary, err := GetInstalledBinaryPath()
-	if err == nil {
-		if filepath.Clean(absBinary) != filepath.Clean(targetBinary) {
-			targetDir := filepath.Dir(targetBinary)
-			if err := os.MkdirAll(targetDir, 0755); err != nil {
-				return fmt.Errorf("failed to create application support directory: %w", err)
-			}
-			data, err := os.ReadFile(absBinary)
-			if err != nil {
-				return fmt.Errorf("failed to read source binary %s: %w", absBinary, err)
-			}
-			tmpBinary := targetBinary + ".tmp"
-			_ = os.Remove(tmpBinary)
-			if err := os.WriteFile(tmpBinary, data, 0755); err != nil {
-				return fmt.Errorf("failed to stage binary to %s: %w", tmpBinary, err)
-			}
-			_ = os.Remove(targetBinary)
-			if err := os.Rename(tmpBinary, targetBinary); err != nil {
-				_ = os.Remove(tmpBinary)
-				return fmt.Errorf("failed to replace installed binary at %s: %w", targetBinary, err)
-			}
-		}
-		absBinary = targetBinary
-	}
-
-	plistContent, err := GeneratePlist(absBinary, port, host)
-	if err != nil {
-		return fmt.Errorf("failed to generate LaunchAgent plist: %w", err)
-	}
-
-	if err := os.MkdirAll(filepath.Dir(plistPath), 0755); err != nil {
-		return fmt.Errorf("failed to create LaunchAgents directory: %w", err)
-	}
-
-	if err := os.WriteFile(plistPath, []byte(plistContent), 0644); err != nil {
-		return fmt.Errorf("failed to write LaunchAgent plist to %s: %w", plistPath, err)
+	if _, err := writeAgent(absBinary, port, host); err != nil {
+		return err
 	}
 
 	// Load the newly installed LaunchAgent
@@ -198,6 +165,95 @@ func Install(binaryPath string, port int, host string) error {
 	_ = exec.Command("launchctl", "start", LaunchAgentLabel).Run()
 
 	return nil
+}
+
+// stageBinary copies binaryPath to ~/Library/Application Support/cups-webui/cups-webui
+// and returns the path launchd should run. Running it from there:
+//  1. keeps launchd out of ~/Documents or ~/Downloads, avoiding macOS TCC permission dialogs;
+//  2. lets the service outlive the build or download folder it came from;
+//  3. writing to a temp file and renaming (a new inode) avoids macOS arm64's vnode
+//     code-signature cache killing the process (SIGKILL) on upgrade.
+//
+// If the Application Support path can't be worked out, binaryPath is used as is.
+func stageBinary(absBinary string) (string, error) {
+	targetBinary, err := GetInstalledBinaryPath()
+	if err != nil {
+		return absBinary, nil
+	}
+	if filepath.Clean(absBinary) == filepath.Clean(targetBinary) {
+		return targetBinary, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(targetBinary), 0755); err != nil {
+		return "", fmt.Errorf("failed to create application support directory: %w", err)
+	}
+	data, err := os.ReadFile(absBinary)
+	if err != nil {
+		return "", fmt.Errorf("failed to read source binary %s: %w", absBinary, err)
+	}
+	tmpBinary := targetBinary + ".tmp"
+	_ = os.Remove(tmpBinary)
+	if err := os.WriteFile(tmpBinary, data, 0755); err != nil {
+		return "", fmt.Errorf("failed to stage binary to %s: %w", tmpBinary, err)
+	}
+	_ = os.Remove(targetBinary)
+	if err := os.Rename(tmpBinary, targetBinary); err != nil {
+		_ = os.Remove(tmpBinary)
+		return "", fmt.Errorf("failed to replace installed binary at %s: %w", targetBinary, err)
+	}
+	return targetBinary, nil
+}
+
+// writeAgent stages the binary and writes the LaunchAgent plist that runs it,
+// without loading it. It returns the plist's path.
+func writeAgent(absBinary string, port int, host string) (string, error) {
+	plistPath, err := GetPlistPath()
+	if err != nil {
+		return "", err
+	}
+	binary, err := stageBinary(absBinary)
+	if err != nil {
+		return "", err
+	}
+	plistContent, err := GeneratePlist(binary, port, host)
+	if err != nil {
+		return "", fmt.Errorf("failed to generate LaunchAgent plist: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(plistPath), 0755); err != nil {
+		return "", fmt.Errorf("failed to create LaunchAgents directory: %w", err)
+	}
+	if err := os.WriteFile(plistPath, []byte(plistContent), 0644); err != nil {
+		return "", fmt.Errorf("failed to write LaunchAgent plist to %s: %w", plistPath, err)
+	}
+	return plistPath, nil
+}
+
+// SetStartAtLogin turns starting at login on or off, for the web interface's
+// own setting. Unlike Install and Uninstall it never starts, stops or restarts
+// the service now, so the instance serving the request keeps running:
+//   - on: copies the binary into place and writes the plist; launchd loads it
+//     at the next login.
+//   - off: deletes the plist only; a running service runs until logout, and
+//     the installed binary is left in place.
+func SetStartAtLogin(binaryPath string, port int, host string, enabled bool) error {
+	if runtime.GOOS != "darwin" {
+		return fmt.Errorf("starting at login is only supported on macOS")
+	}
+	if !enabled {
+		plistPath, err := GetPlistPath()
+		if err != nil {
+			return err
+		}
+		if err := os.Remove(plistPath); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("failed to delete LaunchAgent plist: %w", err)
+		}
+		return nil
+	}
+	absBinary, err := filepath.Abs(binaryPath)
+	if err != nil {
+		absBinary = binaryPath
+	}
+	_, err = writeAgent(absBinary, port, host)
+	return err
 }
 
 // Uninstall unloads and deletes the LaunchAgent plist.
@@ -256,7 +312,9 @@ func GetStatus(binaryPath string) (*LaunchAgentStatus, error) {
 	detail := "Not installed"
 	if installed {
 		detail = "Installed"
-		out, err := exec.Command("launchctl", "list", LaunchAgentLabel).CombinedOutput()
+		ctx, cancel := context.WithTimeout(context.Background(), statusTimeout)
+		defer cancel()
+		out, err := exec.CommandContext(ctx, "launchctl", "list", LaunchAgentLabel).CombinedOutput()
 		if err == nil && !strings.Contains(string(out), "Could not find service") {
 			running = true
 			detail = "Installed and running under launchd"

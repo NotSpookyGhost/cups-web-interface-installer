@@ -7,7 +7,6 @@ import {
   MoreVertical,
   Trash2,
   Copy,
-  Search,
   CheckCircle2,
   AlertTriangle,
   RefreshCw,
@@ -15,10 +14,18 @@ import {
   Layers,
   Network,
   FileText,
+  ScrollText,
 } from 'lucide-react';
 import type { Printer } from '../types/cups';
 import type { ConfigModalTab } from './PrinterConfigModal';
 import { formatAlert } from '../utils/format';
+import {
+  SearchField,
+  TableToolbar,
+  tableCardClass,
+  toolbarButtonClass,
+  toolbarPrimaryButtonClass,
+} from './Toolbar';
 
 interface PrinterTableProps {
   printers: Printer[];
@@ -33,6 +40,8 @@ interface PrinterTableProps {
   onAddPrinter: () => void;
   onOpenServerSettings: () => void;
   onPrintTestPage: (name: string) => Promise<void>;
+  /** Opens the Logs page on this queue's entries. */
+  onViewLogs: (printer: Printer) => void;
 }
 
 // Where the open "More options" menu sits in the window.
@@ -56,6 +65,7 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
   onAddPrinter,
   onOpenServerSettings,
   onPrintTestPage,
+  onViewLogs,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeKebab, setActiveKebab] = useState<string | null>(null);
@@ -284,48 +294,39 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Search & Filter Toolbar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-md">
-          <label htmlFor="printer-search-input" className="sr-only">
-            Search printer queues
-          </label>
-          <Search className="w-4 h-4 text-slate-500 dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
-          <input
-            id="printer-search-input"
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by queue name, driver, location, or URI..."
-            aria-label="Search printer queues"
-            className="w-full h-9 pl-9 pr-4 rounded-md text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-blue-600/40 focus:border-blue-600"
-          />
-        </div>
-
-        <div className="flex items-center space-x-2.5">
-          <button
-            type="button"
-            onClick={onOpenServerSettings}
-            className="inline-flex items-center h-9 px-3.5 rounded-md text-sm font-semibold bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
-            title="Configure CUPS daemon parameters (cupsctl)"
-          >
-            <span>CUPS Settings</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onAddPrinter}
-            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-md text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer whitespace-nowrap"
-            title="Create a new CUPS printer queue"
-          >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Add Printer Queue</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Main Table Container */}
-      <div className="bg-white dark:bg-slate-800 rounded-md border border-slate-200 dark:border-slate-700 overflow-hidden">
+      <div className={tableCardClass}>
+        <TableToolbar
+          search={
+            <SearchField
+              id="printer-search-input"
+              label="Search printer queues"
+              value={searchQuery}
+              onChange={setSearchQuery}
+              placeholder="Search queues, drivers, locations…"
+            />
+          }
+          actions={
+            <>
+              <button
+                type="button"
+                onClick={onOpenServerSettings}
+                className={toolbarButtonClass}
+                title="Configure CUPS daemon parameters (cupsctl)"
+              >
+                CUPS Settings
+              </button>
+              <button
+                type="button"
+                onClick={onAddPrinter}
+                className={toolbarPrimaryButtonClass}
+                title="Create a new CUPS printer queue"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                <span>Add Printer Queue</span>
+              </button>
+            </>
+          }
+        />
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -536,6 +537,11 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                                 role="menu"
                                 aria-label={`Actions for ${printer.name}`}
                                 onKeyDown={handleMenuKeyDown}
+                                // Choosing an item puts focus back on the ⋮ button before the item
+                                // runs, so a dialog it opens returns focus there when it closes.
+                                onClickCapture={(e) => {
+                                  if ((e.target as Element).closest('[role="menuitem"]')) focusMenuButton();
+                                }}
                                 style={
                                   menuPlacement
                                     ? {
@@ -566,6 +572,20 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                                 >
                                   <FileText className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
                                   <span>Print Test Page</span>
+                                </button>
+
+                                {/* View Logs: the Logs page narrowed to this queue */}
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setActiveKebab(null);
+                                    onViewLogs(printer);
+                                  }}
+                                  className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/70 flex items-center space-x-2.5 transition cursor-pointer"
+                                >
+                                  <ScrollText className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                                  <span>View Logs</span>
                                 </button>
 
                                 {/* Default Options */}

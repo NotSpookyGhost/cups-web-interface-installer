@@ -5,20 +5,10 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Web interface for CUPS</title>
-    <script>
-      (function() {
-        try {
-          var t = localStorage.getItem('theme');
-          if (t === 'dark') {
-            document.documentElement.classList.add('dark');
-          } else {
-            document.documentElement.classList.remove('dark');
-          }
-        } catch (_) {}
-      })();
-    </script>
-    <script type="module" crossorigin src="/assets/index-BCVD9m-D.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-D69trT_n.css">
+    <!-- Not inline: the Content Security Policy only runs scripts from this server. -->
+    <script src="/theme-init.js"></script>
+    <script type="module" crossorigin src="/assets/index-C2wdpCpx.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BORPj_44.css">
   </head>
   <body>
     <div id="root"></div>

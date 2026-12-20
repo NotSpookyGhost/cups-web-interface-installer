@@ -2,10 +2,12 @@ import React, { useState, useId, useRef } from 'react';
 import { Copy, Loader2, CheckCircle2, AlertTriangle } from 'lucide-react';
 import type { Printer } from '../types/cups';
 import { api } from '../api/client';
-import { useModalDialog } from '../utils/useModalDialog';
+import { DialogShell } from './DialogShell';
 import { queueNameBytes, queueNameProblem, sanitizeQueueName, truncateQueueName } from '../utils/queueName';
 
 interface DuplicatePrinterModalProps {
+  /** Shown while true; stays mounted while it animates closed. */
+  isOpen: boolean;
   /** The queue to copy. */
   printer: Printer;
   /** Names of all current queues, to catch a clash before asking the server. */
@@ -34,10 +36,12 @@ function suggestName(source: string, existing: string[]): string {
 
 /**
  * Asks for a name (and optionally a different address) and creates a copy of
- * a queue. Mount it only while it is open, with the source queue as `key`, so
- * each use starts from that queue's values.
+ * a queue. Give it a new `key` each time it opens, so each use starts from
+ * the source queue's values, and keep it mounted while it closes so it can
+ * animate out.
  */
 export const DuplicatePrinterModal: React.FC<DuplicatePrinterModalProps> = ({
+  isOpen,
   printer,
   existingNames,
   onClose,
@@ -63,11 +67,11 @@ export const DuplicatePrinterModal: React.FC<DuplicatePrinterModalProps> = ({
   const descriptionHintId = useId();
   const uriId = useId();
   const uriHintId = useId();
-  // Escape must not dismiss the dialog while the copy is being made: the
-  // result, an error or the warnings would never be shown.
-  const dialogRef = useModalDialog(true, () => {
+  // Escape, the backdrop and Cancel must not dismiss the dialog while the
+  // copy is being made: the result, an error or the warnings would never be shown.
+  const closeUnlessBusy = () => {
     if (!loading) onClose();
-  });
+  };
   const composingRef = useRef(false);
 
   const trimmedName = sanitizeQueueName(name.trim());
@@ -141,15 +145,15 @@ export const DuplicatePrinterModal: React.FC<DuplicatePrinterModalProps> = ({
     'w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-xs animate-in fade-in duration-150">
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 animate-in zoom-in-95 duration-150 focus:outline-none"
-      >
+    <DialogShell
+      open={isOpen}
+      onClose={closeUnlessBusy}
+      variant="modal"
+      labelledBy={titleId}
+      layerClassName="flex items-center justify-center p-4"
+      backdropClassName="bg-slate-950/50 backdrop-blur-xs"
+      panelClassName="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-5"
+    >
         <div className="flex items-start space-x-4">
           <div className="w-11 h-11 rounded-2xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
             {result ? (
@@ -372,7 +376,6 @@ export const DuplicatePrinterModal: React.FC<DuplicatePrinterModalProps> = ({
             </div>
           </form>
         )}
-      </div>
-    </div>
+    </DialogShell>
   );
 };

@@ -6,10 +6,15 @@ This fork adds an on-demand macOS app for managing CUPS print queues. Install it
 
 | Version | What changed | Installer |
 | --- | --- | --- |
+| **1.0.6** | Integrates PaperCut queue creation and PPD upload fixes, job and printer diagnostics, local log filtering/export, dark-mode and dialog improvements, and preserves the dedicated Queue Defaults page and on-demand native app. Includes an orange-icon Portable app for USB. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.6) |
 | **1.0.5** | Adds a white printer outline on a green app icon in Finder and the Dock. Includes the native window and on-demand behavior from 1.0.4. | [Download the unsigned 1.0.5 installer from release Assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.5) |
 | **1.0.4** | Opens in its own Mac window instead of a browser tab. The graphical installer tries to open the app once as the signed-in user. Closing the last window or choosing Quit stops the app and its local web server, not macOS printing. The app uses a private local session and does not install or enable a login service. | Test build, not published as a GitHub release. See the [macOS build and test notes](./packaging/macos/README.md). |
 | **1.0.3** | Replaces the long Default Options list with a dedicated **Queue Defaults** page: Quick Setup, Paper & Trays, Quality, Finishing, and Advanced. It uses driver-provided dropdowns and switches and includes option search. Save writes changed options and checks the result before returning to the queue list; Cancel returns without saving. Hardware accessories remain separate. Includes the restart fix. | [Download 1.0.3 from release Assets](https://github.com/NotSpookyGhost/cups-web-interface/releases/tag/v1.0.3) |
 | **1.0.2** | Adds an on-demand Mac installer and fixes the app blocking restart or shutdown. This older build opens the interface in your browser. | [Download 1.0.2 from release Assets](https://github.com/NotSpookyGhost/cups-web-interface/releases/tag/v1.0.2) |
+
+### Portable USB option
+
+Extract the Portable ZIP to a writable USB drive (or a local folder). Open **CUPS Web UI Portable.app**, change printer options, close it, then eject the USB drive. Its orange icon and window title distinguish it from the installed green app. Both editions use the same CUPS defaults and run only while open; neither installs a login service. macOS 14+ and Intel/Apple Silicon are supported by the universal build. The packages are not Developer ID signed or notarized.
 
 ### Using the macOS app
 
@@ -66,7 +71,7 @@ Running the install command is all you need. It sets up cups-webui as a backgrou
 
 The install command copies the binary to `~/Library/Application Support/cups-webui/` and starts the service straight away. Open `http://127.0.0.1:6310` in your browser and bookmark it (or the port you chose with `-port`).
 
-**Enable Auto-Start** under **CUPS Settings** in the web interface does the same thing, so use whichever is easier. It uses the port that instance is running on. Running `./bin/cups-webui -open` on its own (step 1) does not start it at login.
+**Start when you log in** under **CUPS Settings** does the same from your next login, without starting or stopping anything now. Running `./bin/cups-webui -open` on its own (step 1) does not start it at login.
 
 The service starts when you log in, not when the Mac boots, and only for your user account.
 
@@ -82,10 +87,10 @@ Runs with simulated printers, queues, and diagnostic alerts without requiring ac
 
 A driver usually detects a printer's accessories (trays, stapler, hole punch, duplexer) only when the queue is added, and some drivers ask the printer over SNMP. When the queue points at an IPP server such as PaperCut Mobility Print, the Mac can't reach the printer, so those accessories stay "not installed" and features like stapling are unavailable.
 
-The **Hardware Accessories** tab lists the queue's installable options, installed ones first, and marks values that differ from the driver's default as *Detected* or *Set manually*. CUPS administrators can click **Edit accessories** (Advanced) to change them. Saving does the same as `lpadmin -p <queue> -o <Option>=<Choice>`: it updates only that queue's PPD, never the shared driver PPD. The app then reads the PPD back from CUPS and shows what was stored.
+The **Hardware Accessories** tab lists the queue's installable options, installed ones first, and marks values that differ from the driver's default as *Set manually* or, when they weren't set in this app, *Not the driver default*: CUPS doesn't record who set them. CUPS administrators can click **Edit accessories** (Advanced) to change them. Saving does the same as `lpadmin -p <queue> -o <Option>=<Choice>`: it updates only that queue's PPD, never the shared driver PPD. The app then reads the PPD back from CUPS and shows what was stored.
 
 - These settings can't be checked against the printer. Confirm the printer has the hardware first. The warning is stronger when the queue doesn't point straight at the printer.
-- The value itself is stored by CUPS in the queue's PPD. Who set it, when, and the value it replaced are notes kept by this app in `~/.cups-webui/accessory-overrides.json`. **Reset to detected values** puts the old values back.
+- The value itself is stored by CUPS in the queue's PPD. Who set it, when, and the value it replaced are notes kept by this app in `~/.cups-webui/accessory-overrides.json`. **Undo manual settings** puts the old values back.
 - The notes belong to the macOS account running the service and stay on this Mac: another admin account, or a copy of the queue on another Mac, doesn't see them. "Set by" is that account's name, and the file can be edited by it, so treat the notes as a reminder, not an audit log. For a record of who changed a queue, see CUPS's own log (`/var/log/cups/access_log`).
 - Notes are tied to the queue's CUPS identity (`printer-uuid`), so a queue deleted and re-created with the same name doesn't inherit them. Notes for deleted queues are removed. If the notes file is damaged or was written by a newer version of the app, the tab still shows the values from CUPS, but changes are refused until the file is fixed.
 - If the queue's driver is replaced from the app, manual values are applied again.
@@ -117,6 +122,18 @@ The dialog fills in the original's address. Leave it to make a second queue for 
 
 ---
 
+## Logs and Diagnostics
+
+The **Logs & Diagnostics** tab reads CUPS's error log (`/var/log/cups/error_log`).
+
+- **Period:** choose from the last hour to the last 30 days (24 hours by default). The error, warning and root-cause counts cover the whole period, whichever level tab is open.
+- **Search and root causes** look through the whole period. The newest matches are listed first; a line that repeats shows once, with a count.
+- **Click a row** to see which printers and jobs it covers and the lines just before it. **Summary** folds each kind of line into one row for the whole period. **Hide lines like this** clears noise out of the way; click a bar in the chart to zoom in.
+- **View Logs** on a printer, or **Logs** on a job, opens the tab narrowed to it. **Download** saves the matching lines with the CUPS and macOS versions, ready to send to someone.
+- **CUPS log level** decides what CUPS records: Errors and warnings (the CUPS default), Info or Debug. **Change** opens it in CUPS Settings.
+
+CUPS keeps only the current log and the previous one (`error_log.O`), about 1 MB each by default. If they don't reach back as far as the chosen period, the page shows where the log starts.
+
 ## CLI Options
 
 | Flag | Default | Description |
@@ -129,6 +146,7 @@ The dialog fills in the original's address. Leave it to make a second queue for 
 Subcommands:
 - `cups-webui open` – Open the running server in your default browser using its session link
 - `cups-webui launchagent [install|uninstall|status]` – Manage the macOS background LaunchAgent service
+- `cups-webui version` – Show the version
 
 ---
 
@@ -161,11 +179,13 @@ Run the Go test suite:
 make test
 ```
 
+`make test` leaves this Mac's CUPS alone. `make test-live` also runs the tests that change it: they add and delete a test queue, and set the default printer and a printer option, then set them back. The default printer is also set as the account's own default (`lpoptions -d`).
+
 ---
 
 ## Architecture
 
-- **Backend (`cmd/cups-webui/main.go`, `internal/api/`, `internal/cups/`)**: Pure Go, standard library only, using `net/http` and the native CUPS command-line tools (`lpstat`, `lpadmin`, `lpoptions`, `cancel`, `cupsctl`, `cupsdisable`, `cupsenable`, `cupsaccept`, `cupsreject`, `ipptool`). The tools are run with a fixed English locale, because the app reads the text they print and they would otherwise print it in the Mac's system language.
+- **Backend (`cmd/cups-webui/main.go`, `internal/api/`, `internal/cups/`)**: Pure Go, standard library only, using `net/http` and the native CUPS command-line tools (`lpstat`, `lpadmin`, `lpoptions`, `cancel`, `cupsctl`, `cupsdisable`, `cupsenable`, `cupsaccept`, `cupsreject`, `ipptool`), plus `sw_vers` for the macOS version. The tools are run with a fixed English locale, because the app reads the text they print and they would otherwise print it in the Mac's system language.
 - **Frontend (`web/`)**: React 19 + TypeScript + Tailwind CSS v4 SPA, compiled directly into `internal/web/dist` and embedded into the Go binary with `go:embed`.
 - **Packaging**: Single executable (`./bin/cups-webui`) with zero runtime dependencies.
 

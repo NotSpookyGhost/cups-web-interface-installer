@@ -1,7 +1,7 @@
 import React, { useState, useId } from 'react';
 import { Trash2, AlertTriangle, Loader2 } from 'lucide-react';
 import type { Printer } from '../types/cups';
-import { useModalDialog } from '../utils/useModalDialog';
+import { DialogShell } from './DialogShell';
 
 interface DeletePrinterModalProps {
   printer: Printer | null;
@@ -19,9 +19,8 @@ export const DeletePrinterModal: React.FC<DeletePrinterModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const titleId = useId();
-  const dialogRef = useModalDialog(Boolean(isOpen && printer), onClose);
 
-  if (!isOpen || !printer) return null;
+  if (!printer) return null;
 
   const handleDelete = async () => {
     setLoading(true);
@@ -37,15 +36,15 @@ export const DeletePrinterModal: React.FC<DeletePrinterModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-xs animate-in fade-in duration-150">
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-5 animate-in zoom-in-95 duration-150 focus:outline-none"
-      >
+    <DialogShell
+      open={isOpen}
+      onClose={onClose}
+      variant="modal"
+      labelledBy={titleId}
+      layerClassName="flex items-center justify-center p-4"
+      backdropClassName="bg-slate-950/50 backdrop-blur-xs"
+      panelClassName="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-5"
+    >
         <div className="flex items-start space-x-4">
           <div className="w-11 h-11 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
             <Trash2 className="w-5 h-5" aria-hidden="true" />
@@ -104,7 +103,6 @@ export const DeletePrinterModal: React.FC<DeletePrinterModalProps> = ({
             )}
           </button>
         </div>
-      </div>
-    </div>
+    </DialogShell>
   );
 };

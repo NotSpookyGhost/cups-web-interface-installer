@@ -95,7 +95,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("PUT /api/v1/server/settings", s.handleSetServerSettings)
 	s.mux.HandleFunc("GET /api/v1/system/logs", s.handleGetSystemLogs)
 	s.mux.HandleFunc("GET /api/v1/system/launchagent", s.handleGetLaunchAgent)
-	s.mux.HandleFunc("POST /api/v1/system/launchagent", s.handleManageLaunchAgent)
+	s.mux.HandleFunc("POST /api/v1/system/launchagent", s.handleSetStartAtLogin)
 
 	// Static assets and SPA fallback
 	if s.staticFS != nil {

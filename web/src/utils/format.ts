@@ -43,3 +43,44 @@ export function splitLogTimestamp(raw: string): { time: string; date: string } |
   if (!m) return null;
   return { time: m[4], date: `${Number(m[1])} ${m[2]} ${m[3]}` };
 }
+
+/** The periods the Logs page offers, in hours. */
+export const LOG_PERIOD_OPTIONS = [1, 6, 24, 72, 168, 720] as const;
+
+/**
+ * The shortest period on offer that reaches back to `since`, with a few
+ * minutes to spare, or the longest one when nothing does. Undefined when the
+ * time is unknown (CUPS reports some old jobs with no time).
+ */
+export function logPeriodCovering(since: string, now: number = Date.now()): number | undefined {
+  const t = Date.parse(since);
+  if (Number.isNaN(t) || new Date(t).getFullYear() < 2000) return undefined;
+  const hours = (now - t) / 3_600_000 + 5 / 60;
+  return LOG_PERIOD_OPTIONS.find((h) => h >= hours) ?? LOG_PERIOD_OPTIONS[LOG_PERIOD_OPTIONS.length - 1];
+}
+
+/** "1 hour", "24 hours", "3 days", "7 days", "30 days". */
+export function formatLogPeriod(hours: number): string {
+  if (hours >= 48 && hours % 24 === 0) {
+    return `${hours / 24} days`;
+  }
+  return `${hours} hour${hours === 1 ? '' : 's'}`;
+}
+
+/**
+ * The CUPS log level, named the same way on the Logs page and in CUPS
+ * Settings so an admin can match one to the other.
+ */
+export const LOG_LEVEL_LABEL = 'CUPS log level';
+
+/** The levels CUPS Settings offers, mildest first. */
+export const LOG_LEVEL_OPTIONS = [
+  { value: 'warn', label: 'Errors and warnings' },
+  { value: 'info', label: 'Info' },
+  { value: 'debug', label: 'Debug' },
+] as const;
+
+/** "Errors and warnings", "Info", "Debug"; any other CUPS level as CUPS spells it. */
+export function formatLogLevel(level: string): string {
+  return LOG_LEVEL_OPTIONS.find((o) => o.value === level)?.label ?? level;
+}

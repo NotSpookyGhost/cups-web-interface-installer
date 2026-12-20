@@ -1,14 +1,21 @@
 package api
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
+	"fmt"
 	"github.com/PaperCutSoftware/cups-web-interface/internal/cups"
+	"github.com/PaperCutSoftware/cups-web-interface/internal/version"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 const testSecretToken = "test-token-1234567890"
@@ -49,6 +56,9 @@ func TestGetSystemStatus(t *testing.T) {
 
 	if !status.DaemonRunning {
 		t.Errorf("expected daemon to be running")
+	}
+	if status.AppVersion != version.Version || status.AppVersion == "" {
+		t.Errorf("app version %q, want %q", status.AppVersion, version.Version)
 	}
 	if status.PrintersCount != 3 {
 		t.Errorf("expected 3 printers, got %d", status.PrintersCount)
@@ -556,7 +566,7 @@ func TestServerSettings(t *testing.T) {
 	}
 
 	// PUT
-	setBody := `{"share_printers":true,"remote_printers":false,"debug_logging":true}`
+	setBody := `{"share_printers":true,"remote_printers":false,"log_level":"info"}`
 	reqPut := newTestReq(srv, "PUT", "/api/v1/server/settings", strings.NewReader(setBody))
 	reqPut.Header.Set("Content-Type", "application/json")
 	wPut := httptest.NewRecorder()
@@ -570,42 +580,66 @@ func TestServerSettings(t *testing.T) {
 	srv.Handler().ServeHTTP(wGet2, reqGet)
 	var updated cups.ServerSettings
 	_ = json.Unmarshal(wGet2.Body.Bytes(), &updated)
-	if !updated.SharePrinters || !updated.DebugLogging {
+	if !updated.SharePrinters || updated.LogLevel != "info" {
 		t.Errorf("expected settings to update, got: %+v", updated)
 	}
+
+	// The logs page reports the same level.
+	if lvl := getLogs(t, srv, "lines=1").LogLevel; lvl != "info" {
+		t.Errorf("expected the logs page to report log level info, got %q", lvl)
+	}
+
+	// Leaving log_level out keeps it: applying other settings must not reset it.
+	put := func(body string) int {
+		req := newTestReq(srv, "PUT", "/api/v1/server/settings", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, req)
+		return w.Code
+	}
+	if code := put(`{"share_printers":false,"remote_printers":false}`); code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", code)
+	}
+	wGet3 := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(wGet3, reqGet)
+	_ = json.Unmarshal(wGet3.Body.Bytes(), &updated)
+	if updated.LogLevel != "info" || updated.SharePrinters {
+		t.Errorf("expected sharing off and log level still info, got %+v", updated)
+	}
+
+	for _, bad := range []string{"debug2", "verbose", "INFO", "info; rm"} {
+		if code := put(`{"log_level":"` + bad + `"}`); code != http.StatusBadRequest {
+			t.Errorf("log_level %q: expected 400, got %d", bad, code)
+		}
+	}
+}
+
+func getLogs(t *testing.T, srv *Server, query string) cups.LogsResponse {
+	t.Helper()
+	req := newTestReq(srv, "GET", "/api/v1/system/logs?"+query, nil)
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET logs?%s: expected 200, got %d: %s", query, w.Code, w.Body.String())
+	}
+	var res cups.LogsResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
+		t.Fatalf("failed to decode logs JSON: %v", err)
+	}
+	return res
 }
 
 func TestGetSystemLogs(t *testing.T) {
 	srv, _ := setupTestServer()
 
 	// 1. Get all logs
-	reqAll := newTestReq(srv, "GET", "/api/v1/system/logs?lines=50&level=all", nil)
-	wAll := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(wAll, reqAll)
-	if wAll.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", wAll.Code)
-	}
-
-	var logs []cups.LogEntry
-	if err := json.Unmarshal(wAll.Body.Bytes(), &logs); err != nil {
-		t.Fatalf("failed to decode logs JSON: %v", err)
-	}
-	if len(logs) == 0 {
+	all := getLogs(t, srv, "lines=50&level=all")
+	if len(all.Entries) == 0 {
 		t.Fatalf("expected log entries in mock mode, got 0")
 	}
 
 	// 2. Filter by error level
-	reqErr := newTestReq(srv, "GET", "/api/v1/system/logs?lines=50&level=error", nil)
-	wErr := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(wErr, reqErr)
-	if wErr.Code != http.StatusOK {
-		t.Fatalf("expected 200 for error logs, got %d", wErr.Code)
-	}
-
-	var errorLogs []cups.LogEntry
-	if err := json.Unmarshal(wErr.Body.Bytes(), &errorLogs); err != nil {
-		t.Fatalf("failed to decode error logs JSON: %v", err)
-	}
+	errorLogs := getLogs(t, srv, "lines=50&level=error").Entries
 	for _, l := range errorLogs {
 		if l.Level != "error" {
 			t.Errorf("expected level 'error', got %q", l.Level)
@@ -625,17 +659,7 @@ func TestGetSystemLogs(t *testing.T) {
 	}
 
 	// 3. Filter by warn level
-	reqWarn := newTestReq(srv, "GET", "/api/v1/system/logs?lines=50&level=warn", nil)
-	wWarn := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(wWarn, reqWarn)
-	if wWarn.Code != http.StatusOK {
-		t.Fatalf("expected 200 for warn logs, got %d", wWarn.Code)
-	}
-
-	var warnLogs []cups.LogEntry
-	if err := json.Unmarshal(wWarn.Body.Bytes(), &warnLogs); err != nil {
-		t.Fatalf("failed to decode warn logs JSON: %v", err)
-	}
+	warnLogs := getLogs(t, srv, "lines=50&level=warn").Entries
 	if len(warnLogs) == 0 {
 		t.Errorf("expected at least 1 warning log in mock data")
 	}
@@ -646,19 +670,147 @@ func TestGetSystemLogs(t *testing.T) {
 	}
 
 	// 4. Filter by problems level (both errors and warnings)
-	reqProb := newTestReq(srv, "GET", "/api/v1/system/logs?lines=50&level=problems", nil)
-	wProb := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(wProb, reqProb)
-	if wProb.Code != http.StatusOK {
-		t.Fatalf("expected 200 for problems logs, got %d", wProb.Code)
-	}
-
-	var probLogs []cups.LogEntry
-	if err := json.Unmarshal(wProb.Body.Bytes(), &probLogs); err != nil {
-		t.Fatalf("failed to decode problems logs JSON: %v", err)
-	}
+	probLogs := getLogs(t, srv, "lines=50&level=problems").Entries
 	if len(probLogs) != len(errorLogs)+len(warnLogs) {
 		t.Errorf("expected %d problems logs (errors + warnings), got %d", len(errorLogs)+len(warnLogs), len(probLogs))
+	}
+}
+
+// The counts must not depend on the level tab or the line limit: that was the
+// bug where "Issues Only" showed 100 errors and "All Levels" showed 1.
+func TestSystemLogsSummaryIgnoresFilterAndLimit(t *testing.T) {
+	srv, _ := setupTestServer()
+	want := getLogs(t, srv, "lines=1000&level=all").Summary
+	if want.Errors == 0 || want.Warnings == 0 || len(want.Categories) == 0 {
+		t.Fatalf("mock data should have errors, warnings and diagnostics, got %+v", want)
+	}
+	for _, q := range []string{
+		"lines=1&level=all",
+		"lines=1&level=problems",
+		"lines=1&level=error",
+		"lines=50&level=warn",
+		"lines=50&level=info",
+		"lines=50&level=debug",
+	} {
+		got := getLogs(t, srv, q).Summary
+		if got.Errors != want.Errors || got.Warnings != want.Warnings || got.Info != want.Info ||
+			got.Total != want.Total || len(got.Categories) != len(want.Categories) {
+			t.Errorf("%s: summary %d errors/%d warnings/%d causes, want %d/%d/%d",
+				q, got.Errors, got.Warnings, len(got.Categories), want.Errors, want.Warnings, len(want.Categories))
+		}
+	}
+	if want.Hours != 24 {
+		t.Errorf("expected the default period of 24 hours, got %d", want.Hours)
+	}
+}
+
+func TestSystemLogsPeriod(t *testing.T) {
+	srv, _ := setupTestServer()
+
+	// Mock entries are 5 to 45 minutes old: one hour holds them all.
+	all := getLogs(t, srv, "lines=1000&level=all&hours=1")
+	if all.Summary.Hours != 1 || all.Matched != len(all.Entries) || all.Matched == 0 {
+		t.Fatalf("1 h: expected every mock entry listed, got %d of %d, hours %d", len(all.Entries), all.Matched, all.Summary.Hours)
+	}
+
+	// The line limit cuts the list, not the matched count or the summary.
+	two := getLogs(t, srv, "lines=2&level=all&hours=1")
+	if len(two.Entries) != 2 || two.Matched != all.Matched || two.Summary.Errors != all.Summary.Errors {
+		t.Errorf("lines=2: listed %d, matched %d (want %d), errors %d (want %d)",
+			len(two.Entries), two.Matched, all.Matched, two.Summary.Errors, all.Summary.Errors)
+	}
+
+	// Search and cause narrow the list and matched count, not the summary.
+	srch := getLogs(t, srv, "lines=50&level=all&hours=1&q=OFFLINE")
+	if srch.Matched == 0 || srch.Matched >= all.Matched || srch.Summary.Errors != all.Summary.Errors {
+		t.Errorf("q=OFFLINE: matched %d of %d, errors %d (want %d)", srch.Matched, all.Matched, srch.Summary.Errors, all.Summary.Errors)
+	}
+	cause := all.Summary.Categories[0]
+	byCause := getLogs(t, srv, "lines=50&level=all&hours=1&cause="+cause.Code)
+	if byCause.Matched != cause.Count {
+		t.Errorf("cause=%s: matched %d, want the chip's count %d", cause.Code, byCause.Matched, cause.Count)
+	}
+
+	// A printer or job scopes the summary too.
+	office := getLogs(t, srv, "lines=50&level=all&hours=1&printer=office_laserjet_pro")
+	if office.Summary.Total != 2 || office.Matched != 2 {
+		t.Errorf("printer=office_laserjet_pro: total %d, matched %d; want 2 and 2", office.Summary.Total, office.Matched)
+	}
+	job := getLogs(t, srv, "lines=50&level=all&hours=1&job=102")
+	if job.Summary.Total != 2 || job.Summary.Errors != 2 {
+		t.Errorf("job=102: total %d, errors %d; want 2 and 2", job.Summary.Total, job.Summary.Errors)
+	}
+
+	// group=1 lists rows; mock entries don't repeat, so one row each.
+	grouped := getLogs(t, srv, "lines=1000&level=all&hours=1&group=1")
+	if grouped.MatchedRows != all.Matched || len(grouped.Rows) != all.Matched || len(grouped.Entries) != 0 {
+		t.Errorf("group=1: %d rows of %d, %d entries; want %d rows and no entries",
+			len(grouped.Rows), grouped.MatchedRows, len(grouped.Entries), all.Matched)
+	}
+
+	// hide leaves a kind out; from and to zoom in.
+	hid := getLogs(t, srv, "lines=1000&level=all&hours=1&group=1&hide="+grouped.Rows[0].Kind)
+	if hid.Hidden == 0 || hid.Matched+hid.Hidden != grouped.Matched || hid.Volume == nil {
+		t.Errorf("hide: %d matched + %d hidden, want %d, and a volume", hid.Matched, hid.Hidden, grouped.Matched)
+	}
+	future := time.Now().Add(time.Hour).Unix()
+	if z := getLogs(t, srv, fmt.Sprintf("lines=10&level=all&hours=1&group=1&from=%d&to=%d", future, future+60)); z.Matched != 0 {
+		t.Errorf("zoomed into the future: %d matched", z.Matched)
+	}
+	// A zoom that ends before the period starts is empty, not an error.
+	if z := getLogs(t, srv, "lines=10&level=all&hours=1&group=1&from=10&to=20"); z.Matched != 0 || z.Volume != nil {
+		t.Errorf("zoomed into 1970: %d matched, volume %v", z.Matched, z.Volume)
+	}
+
+	// row asks for one row's details; a row that's gone is 404.
+	row := grouped.Rows[len(grouped.Rows)-1]
+	detail := getLogs(t, srv, "lines=1000&level=all&hours=1&group=1&row="+row.ID)
+	if detail.Detail == nil || detail.Detail.ID != row.ID || len(detail.Detail.Lines) != 1 {
+		t.Errorf("row=%s: detail %+v, want the row's one line", row.ID, detail.Detail)
+	}
+	// group=kind folds each kind into one row, with p IDs.
+	kinds := getLogs(t, srv, "lines=1000&level=all&hours=1&group=kind")
+	if len(kinds.Rows) == 0 || len(kinds.Rows) > len(grouped.Rows) || !strings.HasPrefix(kinds.Rows[0].ID, "p") {
+		t.Errorf("group=kind: %d rows (runs %d), first ID %q", len(kinds.Rows), len(grouped.Rows), kinds.Rows[0].ID)
+	}
+	if d := getLogs(t, srv, "lines=1&level=all&hours=1&group=kind&row="+kinds.Rows[0].ID).Detail; d == nil {
+		t.Error("group=kind: no detail for its first row")
+	}
+	req := newTestReq(srv, "GET", "/api/v1/system/logs?group=1&row=r0000000000000000", nil)
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, req)
+	if w.Code != http.StatusNotFound {
+		t.Errorf("unknown row: expected 404, got %d", w.Code)
+	}
+
+	for _, bad := range []string{"cause=Filter%20Failed", "cause=a%3Bb", "q=" + strings.Repeat("x", 201),
+		"printer=a%20b", "printer=a%2Fb", "job=12a", "job=-1", "job=12345678901",
+		"group=1&row=x", "group=1&row=R0000000000000000", "row=r0000000000000000", "group=2&row=p0000000000000000",
+		"hide=r0000000000000000", "hide=p0000000000000000,x", "from=10", "from=20&to=10", "from=a&to=b"} {
+		req := newTestReq(srv, "GET", "/api/v1/system/logs?"+bad, nil)
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("%.40s: expected 400, got %d", bad, w.Code)
+		}
+	}
+
+	// The limit counts characters, as the page's search box does: 200
+	// three-byte characters are 600 bytes but still allowed.
+	req = newTestReq(srv, "GET", "/api/v1/system/logs?q="+url.QueryEscape(strings.Repeat("印", 200)), nil)
+	w = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Errorf("200 non-ASCII characters: expected 200, got %d", w.Code)
+	}
+
+	for _, h := range []string{"0", "-1", "721", "abc", "1.5"} {
+		req := newTestReq(srv, "GET", "/api/v1/system/logs?hours="+h, nil)
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("hours=%s: expected 400, got %d", h, w.Code)
+		}
 	}
 }
 
@@ -681,13 +833,13 @@ func TestLaunchAgentEndpoints(t *testing.T) {
 		t.Errorf("expected launchagent initially not installed in mock mode")
 	}
 
-	// 2. POST install
-	reqInstall := newTestReq(srv, "POST", "/api/v1/system/launchagent", strings.NewReader(`{"action":"install"}`))
+	// 2. POST start_at_login: true
+	reqInstall := newTestReq(srv, "POST", "/api/v1/system/launchagent", strings.NewReader(`{"start_at_login":true}`))
 	reqInstall.Header.Set("Content-Type", "application/json")
 	wInstall := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(wInstall, reqInstall)
 	if wInstall.Code != http.StatusOK {
-		t.Fatalf("expected 200 installing launchagent, got %d", wInstall.Code)
+		t.Fatalf("expected 200 turning on start at login, got %d", wInstall.Code)
 	}
 
 	// 3. GET status again to verify installed
@@ -696,16 +848,16 @@ func TestLaunchAgentEndpoints(t *testing.T) {
 	var status2 cups.LaunchAgentStatus
 	_ = json.Unmarshal(wGet2.Body.Bytes(), &status2)
 	if !status2.Installed {
-		t.Errorf("expected launchagent installed after POST install")
+		t.Errorf("expected start at login on after POST start_at_login: true")
 	}
 
-	// 4. POST uninstall
-	reqUninstall := newTestReq(srv, "POST", "/api/v1/system/launchagent", strings.NewReader(`{"action":"uninstall"}`))
+	// 4. POST start_at_login: false
+	reqUninstall := newTestReq(srv, "POST", "/api/v1/system/launchagent", strings.NewReader(`{"start_at_login":false}`))
 	reqUninstall.Header.Set("Content-Type", "application/json")
 	wUninstall := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(wUninstall, reqUninstall)
 	if wUninstall.Code != http.StatusOK {
-		t.Fatalf("expected 200 uninstalling launchagent, got %d", wUninstall.Code)
+		t.Fatalf("expected 200 turning off start at login, got %d", wUninstall.Code)
 	}
 
 	// 5. GET status again to verify uninstalled
@@ -714,7 +866,43 @@ func TestLaunchAgentEndpoints(t *testing.T) {
 	var status3 cups.LaunchAgentStatus
 	_ = json.Unmarshal(wGet3.Body.Bytes(), &status3)
 	if status3.Installed {
-		t.Errorf("expected launchagent not installed after POST uninstall")
+		t.Errorf("expected start at login off after POST start_at_login: false")
+	}
+
+	// The old install/uninstall actions, and a missing value, are refused.
+	for _, body := range []string{`{"action":"install"}`, `{"action":"uninstall"}`, `{}`, `{"start_at_login":"yes"}`} {
+		req := newTestReq(srv, "POST", "/api/v1/system/launchagent", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("%s: expected 400, got %d", body, w.Code)
+		}
+	}
+}
+
+// unsupportedLaunchAgent is the mock adapter on a system without LaunchAgents,
+// such as Linux.
+type unsupportedLaunchAgent struct{ *cups.MockAdapter }
+
+func (unsupportedLaunchAgent) GetLaunchAgentStatus() (*cups.LaunchAgentStatus, error) {
+	return &cups.LaunchAgentStatus{Supported: false}, nil
+}
+
+func TestStartAtLoginUnsupported(t *testing.T) {
+	adapter := unsupportedLaunchAgent{cups.NewMockAdapter()}
+	srv := NewServer(adapter, nil, testSecretToken)
+	srv.peerIsSameUser = func(*http.Request) bool { return true }
+
+	req := newTestReq(srv, "POST", "/api/v1/system/launchagent", strings.NewReader(`{"start_at_login":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 where starting at login is unsupported, got %d", w.Code)
+	}
+	if status, _ := adapter.MockAdapter.GetLaunchAgentStatus(); status.Installed {
+		t.Errorf("start at login should not have been turned on")
 	}
 }
 
@@ -1413,5 +1601,141 @@ func TestAddPrinterNameClashIgnoresCase(t *testing.T) {
 	}
 	if !strings.Contains(w.Body.String(), "Office_LaserJet_Pro") {
 		t.Errorf("the error should name the existing queue: %s", w.Body.String())
+	}
+}
+
+// addSpy records the parameters AddPrinter receives.
+type addSpy struct {
+	cups.Adapter
+	got *cups.AddPrinterParams
+}
+
+func (s *addSpy) AddPrinter(p cups.AddPrinterParams) error {
+	s.got = &p
+	return s.Adapter.AddPrinter(p)
+}
+
+func newMultipartAdd(t *testing.T, srv *Server, params string, ppd []byte) *http.Request {
+	t.Helper()
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	_ = mw.WriteField("params", params)
+	if ppd != nil {
+		fw, err := mw.CreateFormFile("ppd", "custom.ppd")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = fw.Write(ppd)
+	}
+	_ = mw.Close()
+	req := newTestReq(srv, "POST", "/api/v1/printers", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	return req
+}
+
+func TestAddPrinterWithUploadedPPD(t *testing.T) {
+	validPPD := []byte("*PPD-Adobe: \"4.3\"\n*ModelName: \"Test Model\"\n")
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	_, _ = zw.Write(validPPD)
+	_ = zw.Close()
+
+	tests := []struct {
+		name     string
+		params   string
+		ppd      []byte
+		wantCode int
+		wantPPD  bool
+	}{
+		{"plain PPD", `{"name":"Upload_A","uri":"socket://192.0.2.1:9100"}`, validPPD, http.StatusCreated, true},
+		{"gzipped PPD is unpacked", `{"name":"Upload_B","uri":"socket://192.0.2.1:9100"}`, gz.Bytes(), http.StatusCreated, true},
+		{"PPD that fails the checks", `{"name":"Upload_C","uri":"socket://192.0.2.1:9100"}`, []byte("not a ppd"), http.StatusBadRequest, false},
+		{"PPD and a driver together", `{"name":"Upload_D","uri":"socket://192.0.2.1:9100","model":"drv:///sample.drv/generic.ppd"}`, validPPD, http.StatusBadRequest, false},
+		{"missing file", `{"name":"Upload_E","uri":"socket://192.0.2.1:9100"}`, nil, http.StatusBadRequest, false},
+		{"path smuggled in the params", `{"name":"Upload_F","uri":"socket://192.0.2.1:9100","ppd_path":"/tmp/evil.ppd"}`, validPPD, http.StatusBadRequest, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mock := cups.NewMockAdapter()
+			spy := &addSpy{Adapter: mock}
+			srv := NewServer(spy, nil, testSecretToken)
+			srv.peerIsSameUser = func(*http.Request) bool { return true }
+
+			w := httptest.NewRecorder()
+			srv.Handler().ServeHTTP(w, newMultipartAdd(t, srv, tt.params, tt.ppd))
+			if w.Code != tt.wantCode {
+				t.Fatalf("got %d, want %d: %s", w.Code, tt.wantCode, w.Body.String())
+			}
+			if tt.wantPPD {
+				if spy.got == nil || !bytes.Equal(spy.got.PPDContent, validPPD) {
+					t.Fatalf("the adapter didn't get the unpacked PPD: %+v", spy.got)
+				}
+			} else if spy.got != nil {
+				t.Fatalf("the queue was created: %+v", spy.got)
+			}
+		})
+	}
+}
+
+func TestAddPrinterJSONCannotSetPPDContent(t *testing.T) {
+	mock := cups.NewMockAdapter()
+	spy := &addSpy{Adapter: mock}
+	srv := NewServer(spy, nil, testSecretToken)
+	srv.peerIsSameUser = func(*http.Request) bool { return true }
+
+	body := `{"name":"Json_Q","uri":"socket://192.0.2.1:9100","PPDContent":"KlBQRC1BZG9iZQ==","ppd_content":"x"}`
+	req := newTestReq(srv, "POST", "/api/v1/printers", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, req)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("got %d: %s", w.Code, w.Body.String())
+	}
+	if spy.got == nil || len(spy.got.PPDContent) != 0 {
+		t.Fatalf("PPDContent was taken from JSON: %+v", spy.got)
+	}
+}
+
+func TestValidatePPDUnpacksGzip(t *testing.T) {
+	srv, _ := setupTestServer()
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	_, _ = zw.Write([]byte("*PPD-Adobe: \"4.3\"\n*ModelName: \"Zipped Model\"\n"))
+	_ = zw.Close()
+
+	req := newTestReq(srv, "POST", "/api/v1/ppds/validate", &gz)
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, req)
+	var res cups.PPDValidationResult
+	_ = json.Unmarshal(w.Body.Bytes(), &res)
+	if w.Code != http.StatusOK || !res.Valid || res.Model != "Zipped Model" {
+		t.Fatalf("got %d %+v", w.Code, res)
+	}
+
+	bad := newTestReq(srv, "POST", "/api/v1/ppds/validate", bytes.NewReader([]byte{0x1f, 0x8b, 0, 1, 2}))
+	wBad := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(wBad, bad)
+	if wBad.Code != http.StatusBadRequest {
+		t.Fatalf("a broken .gz got %d, want 400", wBad.Code)
+	}
+}
+
+// staleList hides every queue from GetPrinters, as if another add won the
+// race for a name after the handler's check.
+type staleList struct{ cups.Adapter }
+
+func (staleList) GetPrinters() ([]cups.Printer, error) { return nil, nil }
+
+func TestAddPrinterClashFoundByAdapterIsConflict(t *testing.T) {
+	srv := NewServer(staleList{cups.NewMockAdapter()}, nil, testSecretToken)
+	srv.peerIsSameUser = func(*http.Request) bool { return true }
+
+	body := `{"name":"office_laserjet_pro","uri":"socket://192.0.2.1:9100"}`
+	req := newTestReq(srv, "POST", "/api/v1/printers", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, req)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("got %d, want 409: %s", w.Code, w.Body.String())
 	}
 }

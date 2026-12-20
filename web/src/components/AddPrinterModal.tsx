@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import type { Printer, DriverInfo, PPDValidationResult, AddPrinterParams } from '../types/cups';
 import { api } from '../api/client';
-import { useModalDialog } from '../utils/useModalDialog';
+import { DialogShell } from './DialogShell';
 import { queueNameProblem, sanitizeQueueName } from '../utils/queueName';
 
 interface AddPrinterModalProps {
@@ -67,7 +67,6 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
 
   const fileInputId = useId();
   const titleId = useId();
-  const dialogRef = useModalDialog(isOpen, onClose);
 
   // Reset state when modal opens
   useEffect(() => {
@@ -192,7 +191,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
     }
 
     if (driverMode === 'upload' && (!ppdValidation || !ppdValidation.valid)) {
-      setError('A valid custom PPD file must be uploaded and pass Adobe specification checks.');
+      setError('Upload a PPD file that passes the check.');
       return;
     }
 
@@ -208,7 +207,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
         make: driverMode === 'catalog' && selectedDriver ? selectedDriver.make : undefined,
       };
 
-      await api.addPrinter(params);
+      await api.addPrinter(params, driverMode === 'upload' && uploadedFile ? uploadedFile : undefined);
       setCreatedPrinterName(finalName);
       onSuccess(finalName);
     } catch (err) {
@@ -238,18 +237,16 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
     onConfigureCreated(dummyPrinter);
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-200">
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        className="fixed inset-y-0 right-0 max-w-2xl w-full bg-white dark:bg-slate-900 shadow-2xl flex flex-col animate-in slide-in-from-right duration-250 border-l border-slate-200 dark:border-slate-800 focus:outline-none"
-      >
+    <DialogShell
+      open={isOpen}
+      onClose={onClose}
+      variant="drawer"
+      labelledBy={titleId}
+      layerClassName="overflow-hidden"
+      backdropClassName="bg-slate-900/60 backdrop-blur-xs"
+      panelClassName="fixed inset-y-0 right-0 max-w-2xl w-full bg-white dark:bg-slate-900 shadow-2xl flex flex-col border-l border-slate-200 dark:border-slate-800"
+    >
         
         {/* Sticky Header */}
         <div className="px-6 py-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md">
@@ -847,14 +844,14 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                         {uploadedFile ? uploadedFile.name : 'Click to select custom PPD file (.ppd or .ppd.gz)'}
                       </p>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                        Pre-flight checked automatically against Adobe PPD Specification 4.3 using cupstestppd
+                        Checked that it's a readable PPD with no unsafe commands
                       </p>
                     </label>
 
                     {validatingPPD && (
                       <div className="p-3 text-center text-xs text-slate-500 dark:text-slate-400 flex items-center justify-center space-x-2">
                         <Loader2 className="w-4 h-4 animate-spin text-blue-500" aria-hidden="true" />
-                        <span>Validating PPD syntax with cupstestppd...</span>
+                        <span>Checking the PPD…</span>
                       </div>
                     )}
 
@@ -925,7 +922,6 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
           )}
 
         </div>
-      </div>
-    </div>
+    </DialogShell>
   );
 };

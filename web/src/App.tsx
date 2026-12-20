@@ -13,6 +13,8 @@ import { FleetAuditModal } from './components/FleetAuditModal';
 import { AddPrinterModal } from './components/AddPrinterModal';
 import { ServerSettingsModal } from './components/ServerSettingsModal';
 import { LogsViewer } from './components/LogsViewer';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { logPeriodCovering } from './utils/format';
 import {
   Printer as PrinterIcon,
   CheckCircle2,
@@ -30,6 +32,26 @@ export function App() {
 
   // Top-level navigation tab: 'printers' | 'jobs' | 'logs'
   const [activeTab, setActiveTab] = useState<'printers' | 'jobs' | 'logs'>('printers');
+  // What a printer's or job's "View Logs" narrowed the Logs page to. Each
+  // opening gets a new key, so the page starts again from it.
+  const [logsScope, setLogsScope] = useState<{ printer?: string; job?: string; minPeriodHours?: number }>({});
+  const [logsScopeKey, setLogsScopeKey] = useState(0);
+
+  // The tabs open the Logs page on every printer.
+  const selectTab = (next: 'printers' | 'jobs' | 'logs') => {
+    if (next === 'logs' && (logsScope.printer || logsScope.job)) {
+      setLogsScope({});
+      setLogsScopeKey((k) => k + 1);
+    }
+    setActiveTab(next);
+  };
+
+  const openLogs = (scope: { printer?: string; job?: string; minPeriodHours?: number }) => {
+    setLogsScope(scope);
+    setLogsScopeKey((k) => k + 1);
+    setActiveTab('logs');
+    document.getElementById('tab-logs')?.focus();
+  };
 
   const [defaultsPrinter, setDefaultsPrinter] = useState<Printer | null>(null);
   const queueScroll = useRef(0);
@@ -56,10 +78,16 @@ export function App() {
   // Phase 4 modals: Add Printer & Server Settings
   const [isAddPrinterOpen, setIsAddPrinterOpen] = useState(false);
   const [isServerSettingsOpen, setIsServerSettingsOpen] = useState(false);
+  // Which setting to focus when the dialog opens from a link, such as the Logs page's.
+  const [serverSettingsFocus, setServerSettingsFocus] = useState<'log_level' | undefined>(undefined);
 
   // Delete printer modal state
   const [deleteModalPrinter, setDeleteModalPrinter] = useState<Printer | null>(null);
+  // The queue being duplicated stays set after the dialog closes, so it can
+  // animate out; each opening gets a new key, so it starts fresh.
   const [duplicateModalPrinter, setDuplicateModalPrinter] = useState<Printer | null>(null);
+  const [isDuplicateOpen, setIsDuplicateOpen] = useState(false);
+  const [duplicateSession, setDuplicateSession] = useState(0);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
   // Dark mode (defaults to light mode)
@@ -394,7 +422,7 @@ export function App() {
             }
             e.preventDefault();
             const nextTab = tabs[nextIdx];
-            setActiveTab(nextTab);
+            selectTab(nextTab);
             document.getElementById(`tab-${nextTab}`)?.focus();
           };
           const tab = (active: boolean) =>
@@ -419,7 +447,7 @@ export function App() {
                 aria-selected={activeTab === 'printers'}
                 aria-controls="tabpanel-printers"
                 tabIndex={activeTab === 'printers' ? 0 : -1}
-                onClick={() => setActiveTab('printers')}
+                onClick={() => selectTab('printers')}
                 className={tab(activeTab === 'printers')}
               >
                 <span>Printers &amp; Queues</span>
@@ -432,7 +460,7 @@ export function App() {
                 aria-selected={activeTab === 'jobs'}
                 aria-controls="tabpanel-jobs"
                 tabIndex={activeTab === 'jobs' ? 0 : -1}
-                onClick={() => setActiveTab('jobs')}
+                onClick={() => selectTab('jobs')}
                 className={tab(activeTab === 'jobs')}
               >
                 <span>Print Jobs</span>
@@ -451,7 +479,7 @@ export function App() {
                 aria-selected={activeTab === 'logs'}
                 aria-controls="tabpanel-logs"
                 tabIndex={activeTab === 'logs' ? 0 : -1}
-                onClick={() => setActiveTab('logs')}
+                onClick={() => selectTab('logs')}
                 className={tab(activeTab === 'logs')}
               >
                 <span>Logs &amp; Diagnostics</span>
@@ -468,77 +496,112 @@ export function App() {
         {/* Tab 1: Printers & Queues Table View */}
         {activeTab === 'printers' && (
           <div id="tabpanel-printers" role="tabpanel" aria-labelledby="tab-printers" className="space-y-4">
-            {rosettaRiskCount > 0 && (
-              <p className="text-sm text-slate-600 dark:text-slate-300">
-                <span className="font-semibold text-amber-600 dark:text-amber-400">
-                  {rosettaRiskCount} {rosettaRiskCount === 1 ? 'queue relies' : 'queues rely'} on Rosetta 2.
-                </span>{' '}
-                <button
-                  type="button"
-                  onClick={() => setIsFleetAuditOpen(true)}
-                  className="font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
-                >
-                  View the driver audit
-                </button>
-              </p>
-            )}
+            <ErrorBoundary where="the Printers tab">
+              {rosettaRiskCount > 0 && (
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                  <span className="font-semibold text-amber-600 dark:text-amber-400">
+                    {rosettaRiskCount} {rosettaRiskCount === 1 ? 'queue relies' : 'queues rely'} on Rosetta 2.
+                  </span>{' '}
+                  <button
+                    type="button"
+                    onClick={() => setIsFleetAuditOpen(true)}
+                    className="font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+                  >
+                    View the driver audit
+                  </button>
+                </p>
+              )}
 
-            {loading && printers.length === 0 ? (
-              <div className="h-64 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-6 animate-pulse" />
-            ) : printers.length === 0 ? (
-              <div className="bg-white dark:bg-slate-800/90 rounded-2xl border border-slate-200 dark:border-slate-700 p-12 text-center text-slate-500 dark:text-slate-400">
-                <PrinterIcon className="w-10 h-10 mx-auto mb-3 opacity-40" aria-hidden="true" />
-                <p className="font-semibold text-base text-slate-900 dark:text-white">
-                  No Printers Configured
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  CUPS does not currently have any active printer destinations registered.
-                </p>
-              </div>
-            ) : (
-              <PrinterTable
-                printers={printers}
-                onPause={handlePausePrinter}
-                onResume={handleResumePrinter}
-                onSetDefault={handleSetDefaultPrinter}
-                onPurge={handlePurgePrinter}
-                onDefaultOptions={openDefaults}
-                onConfigure={(p, tab) => {
-                  setConfigModalPrinter(p);
-                  setConfigModalTab(tab || 'details');
-                  setIsConfigModalOpen(true);
-                }}
-                onDelete={(p) => {
-                  setDeleteModalPrinter(p);
-                  setIsDeleteModalOpen(true);
-                }}
-                onDuplicate={(p) => setDuplicateModalPrinter(p)}
-                onAddPrinter={() => setIsAddPrinterOpen(true)}
-                onOpenServerSettings={() => setIsServerSettingsOpen(true)}
-                onPrintTestPage={handlePrintTestPage}
-              />
-            )}
+              {loading && printers.length === 0 ? (
+                <div className="h-64 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-6 animate-pulse" />
+              ) : printers.length === 0 ? (
+                <div className="bg-white dark:bg-slate-800/90 rounded-2xl border border-slate-200 dark:border-slate-700 p-12 text-center text-slate-500 dark:text-slate-400">
+                  <PrinterIcon className="w-10 h-10 mx-auto mb-3 opacity-40" aria-hidden="true" />
+                  <p className="font-semibold text-base text-slate-900 dark:text-white">
+                    No Printers Configured
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    CUPS does not currently have any active printer destinations registered.
+                  </p>
+                </div>
+              ) : (
+                <PrinterTable
+                  printers={printers}
+                  onPause={handlePausePrinter}
+                  onResume={handleResumePrinter}
+                  onSetDefault={handleSetDefaultPrinter}
+                  onPurge={handlePurgePrinter}
+                  onDefaultOptions={openDefaults}
+                  onConfigure={(p, tab) => {
+                    setConfigModalPrinter(p);
+                    setConfigModalTab(tab || 'details');
+                    setIsConfigModalOpen(true);
+                  }}
+                  onDelete={(p) => {
+                    setDeleteModalPrinter(p);
+                    setIsDeleteModalOpen(true);
+                  }}
+                  onDuplicate={(p) => {
+                    setDuplicateModalPrinter(p);
+                    setDuplicateSession((n) => n + 1);
+                    setIsDuplicateOpen(true);
+                  }}
+                  onAddPrinter={() => setIsAddPrinterOpen(true)}
+                  onOpenServerSettings={() => {
+                    setServerSettingsFocus(undefined);
+                    setIsServerSettingsOpen(true);
+                  }}
+                  onPrintTestPage={handlePrintTestPage}
+                  onViewLogs={(p) => openLogs({ printer: p.name })}
+                />
+              )}
+            </ErrorBoundary>
           </div>
         )}
 
         {/* Tab 2: Print Jobs & Document Queue */}
         {activeTab === 'jobs' && (
           <div id="tabpanel-jobs" role="tabpanel" aria-labelledby="tab-jobs" className="space-y-4">
-            <JobQueueTable
-              activeJobs={activeJobs}
-              completedJobs={completedJobs}
-              onCancelJob={handleCancelJob}
-              onHoldJob={handleHoldJob}
-              onReleaseJob={handleReleaseJob}
-              onRestartJob={handleRestartJob}
-            />
+            <ErrorBoundary where="the Print Jobs tab">
+              <JobQueueTable
+                activeJobs={activeJobs}
+                completedJobs={completedJobs}
+                onCancelJob={handleCancelJob}
+                onHoldJob={handleHoldJob}
+                onReleaseJob={handleReleaseJob}
+                onRestartJob={handleRestartJob}
+                onViewLogs={(job) =>
+                  // The job alone, not its printer too: once CUPS rotates away the
+                  // line that names the printer, the job's other lines name none.
+                  openLogs({ job: job.id, minPeriodHours: logPeriodCovering(job.submitted_at) })
+                }
+              />
+            </ErrorBoundary>
           </div>
         )}
 
         {/* Tab 3: System Logs & Intelligent Diagnostics Engine */}
         {activeTab === 'logs' && (
           <div id="tabpanel-logs" role="tabpanel" aria-labelledby="tab-logs">
-            <LogsViewer />
+            <ErrorBoundary key={logsScopeKey} where="the Logs tab">
+              <LogsViewer
+                initialPrinter={logsScope.printer}
+                initialJob={logsScope.job}
+                minPeriodHours={logsScope.minPeriodHours}
+                liveStatus={(printer, job) => {
+                  if (job) {
+                    const j = [...activeJobs, ...completedJobs].find((x) => x.id === job);
+                    return j ? { name: `Job #${j.id}${j.printer ? ` on ${j.printer}` : ''}`, state: j.state, reason: j.state_reason } : null;
+                  }
+                  const p = printers.find((x) => x.name.toLowerCase() === printer.toLowerCase());
+                  return p ? { name: `Printer ${p.name}`, state: p.state, reason: p.state_message || undefined } : null;
+                }}
+                onOpenServerSettings={() => {
+                  setServerSettingsFocus('log_level');
+                  setIsServerSettingsOpen(true);
+                }}
+              />
+            </ErrorBoundary>
           </div>
         )}
 
@@ -568,9 +631,10 @@ export function App() {
         {/* Phase 4: CUPS Server Settings Modal (cupsctl) */}
         <ServerSettingsModal
           isOpen={isServerSettingsOpen}
+          focusSetting={serverSettingsFocus}
           onClose={() => setIsServerSettingsOpen(false)}
           onSuccess={() => {
-            showToast('CUPS server daemon settings applied successfully');
+            showToast('Settings applied');
             fetchData(false);
           }}
         />
@@ -586,10 +650,11 @@ export function App() {
         {/* Duplicate Queue Modal */}
         {duplicateModalPrinter && (
           <DuplicatePrinterModal
-            key={duplicateModalPrinter.name}
+            key={duplicateSession}
+            isOpen={isDuplicateOpen}
             printer={duplicateModalPrinter}
             existingNames={printers.map((p) => p.name)}
-            onClose={() => setDuplicateModalPrinter(null)}
+            onClose={() => setIsDuplicateOpen(false)}
             onDuplicated={(newName) => {
               showToast(`Queue duplicated as "${newName}"`);
               fetchData(false);
@@ -633,7 +698,7 @@ export function App() {
             </p>
             <p>
               Bound strictly to loopback{' '}
-              <code className="font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">127.0.0.1:6310</code> • Designed for macOS &amp; UNIX
+              <code className="font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">{window.location.host}</code> • Designed for macOS &amp; UNIX
             </p>
           </div>
           <div className="pt-3 border-t border-slate-200 dark:border-slate-800 text-xs leading-relaxed text-slate-500 dark:text-slate-400 text-center">

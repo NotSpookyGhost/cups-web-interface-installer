@@ -1,14 +1,21 @@
 package api
 
 import (
+	"bytes"
+	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/PaperCutSoftware/cups-web-interface/internal/cups"
+	"github.com/PaperCutSoftware/cups-web-interface/internal/version"
 	"io"
 	"net/http"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 func (s *Server) handleSystemStatus(w http.ResponseWriter, r *http.Request) {
@@ -17,6 +24,7 @@ func (s *Server) handleSystemStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	status.AppVersion = version.Version
 	writeJSON(w, http.StatusOK, status)
 }
 
@@ -309,8 +317,39 @@ func (s *Server) handleGetFleetAudit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAddPrinter(w http.ResponseWriter, r *http.Request) {
+	// lpadmin can take a while (see cups.AddPrinterTimeBudget). Give the
+	// response longer than the server's default write timeout so the outcome
+	// always reaches the admin.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(cups.AddPrinterTimeBudget))
+
 	var params cups.AddPrinterParams
-	if err := json.NewDecoder(r.Body).Decode(&params); err != nil {
+	var ppd []byte
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		// A queue with an uploaded driver: the settings as JSON in "params",
+		// the PPD (or .ppd.gz) in "ppd".
+		r.Body = http.MaxBytesReader(w, r.Body, maxPPDUpload+64<<10)
+		if err := r.ParseMultipartForm(maxPPDUpload); err != nil {
+			writeError(w, http.StatusBadRequest, "failed to parse multipart form")
+			return
+		}
+		// Best effort: this only removes the form's temporary files, which are
+		// rarely written for uploads under the 10 MB memory limit.
+		defer r.MultipartForm.RemoveAll()
+		if err := json.Unmarshal([]byte(r.FormValue("params")), &params); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid request body")
+			return
+		}
+		file, _, err := r.FormFile("ppd")
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "missing 'ppd' file in form data")
+			return
+		}
+		defer file.Close()
+		if ppd, err = readPPDUpload(file); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	} else if err := json.NewDecoder(r.Body).Decode(&params); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
@@ -349,8 +388,31 @@ func (s *Server) handleAddPrinter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if ppd != nil {
+		if params.PPDPath != "" || params.Model != "" {
+			writeError(w, http.StatusBadRequest, "send either an uploaded PPD or a driver, not both")
+			return
+		}
+		// The same checks as the validate endpoint: the upload is checked
+		// again here because it is the copy that will be installed.
+		res, err := s.adapter.ValidatePPD(ppd)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if !res.Valid {
+			writeError(w, http.StatusBadRequest, "the uploaded PPD didn't pass the checks: "+strings.Join(res.Errors, "; "))
+			return
+		}
+		params.PPDContent = ppd
+	}
+
 	if err := s.adapter.AddPrinter(params); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		status := http.StatusInternalServerError
+		if errors.Is(err, cups.ErrQueueExists) {
+			status = http.StatusConflict
+		}
+		writeError(w, status, err.Error())
 		return
 	}
 
@@ -517,13 +579,13 @@ func (s *Server) handleGetDrivers(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleValidatePPD(w http.ResponseWriter, r *http.Request) {
 	// Limit request body to 10MB to prevent memory exhaustion DoS
-	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
+	r.Body = http.MaxBytesReader(w, r.Body, maxPPDUpload)
 
 	var content []byte
 	var err error
 
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
-		if err := r.ParseMultipartForm(10 << 20); err != nil {
+		if err := r.ParseMultipartForm(maxPPDUpload); err != nil {
 			writeError(w, http.StatusBadRequest, "failed to parse multipart form")
 			return
 		}
@@ -533,17 +595,13 @@ func (s *Server) handleValidatePPD(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer file.Close()
-		content, err = io.ReadAll(file)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "failed to read uploaded file")
-			return
-		}
+		content, err = readPPDUpload(file)
 	} else {
-		content, err = io.ReadAll(r.Body)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "failed to read request body")
-			return
-		}
+		content, err = readPPDUpload(r.Body)
+	}
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
 	}
 
 	res, err := s.adapter.ValidatePPD(content)
@@ -552,6 +610,36 @@ func (s *Server) handleValidatePPD(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+// maxPPDUpload is the largest PPD upload accepted, as sent.
+const maxPPDUpload = 10 << 20
+
+// maxPPDSize is the largest PPD accepted once a .ppd.gz upload is unpacked.
+const maxPPDSize = 50 << 20
+
+// readPPDUpload reads an uploaded PPD and unpacks it if it is gzipped, so
+// the checks see the text that will be installed.
+func readPPDUpload(file io.Reader) ([]byte, error) {
+	content, err := io.ReadAll(file)
+	if err != nil {
+		return nil, errors.New("failed to read uploaded file")
+	}
+	if len(content) < 2 || content[0] != 0x1f || content[1] != 0x8b {
+		return content, nil
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(content))
+	if err != nil {
+		return nil, errors.New("the uploaded .gz file couldn't be unpacked")
+	}
+	out, err := io.ReadAll(io.LimitReader(zr, maxPPDSize+1))
+	if err != nil {
+		return nil, errors.New("the uploaded .gz file couldn't be unpacked")
+	}
+	if len(out) > maxPPDSize {
+		return nil, fmt.Errorf("the unpacked PPD is larger than %d MB", maxPPDSize>>20)
+	}
+	return out, nil
 }
 
 func (s *Server) handleGetServerSettings(w http.ResponseWriter, r *http.Request) {
@@ -567,6 +655,10 @@ func (s *Server) handleSetServerSettings(w http.ResponseWriter, r *http.Request)
 	var settings cups.ServerSettings
 	if err := json.NewDecoder(r.Body).Decode(&settings); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if settings.LogLevel != "" && !slices.Contains(cups.SettableLogLevels, settings.LogLevel) {
+		writeError(w, http.StatusBadRequest, "log_level must be one of: "+strings.Join(cups.SettableLogLevels, ", "))
 		return
 	}
 
@@ -587,8 +679,8 @@ func (s *Server) handleGetSystemLogs(w http.ResponseWriter, r *http.Request) {
 	if lStr := r.URL.Query().Get("lines"); lStr != "" {
 		if parsed, err := strconv.Atoi(lStr); err == nil && parsed > 0 {
 			lines = parsed
-			if lines > 1000 {
-				lines = 1000
+			if lines > cups.MaxLogLines {
+				lines = cups.MaxLogLines
 			}
 		}
 	}
@@ -596,17 +688,127 @@ func (s *Server) handleGetSystemLogs(w http.ResponseWriter, r *http.Request) {
 	if level == "" {
 		level = "all"
 	}
+	// hours is the period the logs page shows and counts over, chosen on the
+	// page. CUPS keeps only two log files, so more than 30 days rarely helps.
+	hours := defaultLogHours
+	if hStr := r.URL.Query().Get("hours"); hStr != "" {
+		parsed, err := strconv.Atoi(hStr)
+		if err != nil || parsed < 1 || parsed > maxLogHours {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("hours must be a whole number from 1 to %d", maxLogHours))
+			return
+		}
+		hours = parsed
+	}
 
-	logs, err := s.adapter.GetLogs(lines, level)
+	// q searches every entry in the period, not only the ones listed, and
+	// cause keeps one diagnosed root cause (the page's cause chips).
+	search := r.URL.Query().Get("q")
+	// Characters, not bytes, as the page's search box counts them.
+	if utf8.RuneCountInString(search) > maxLogSearchLen {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("search text must be at most %d characters", maxLogSearchLen))
+		return
+	}
+	cause := r.URL.Query().Get("cause")
+	if cause != "" && !logCauseCode.MatchString(cause) {
+		writeError(w, http.StatusBadRequest, "invalid cause")
+		return
+	}
+
+	// printer and job scope the page to one queue or job, as its "View logs"
+	// links do.
+	printer := r.URL.Query().Get("printer")
+	if printer != "" && !cups.IsValidPrinterName(printer) {
+		writeError(w, http.StatusBadRequest, "invalid printer name")
+		return
+	}
+	job := r.URL.Query().Get("job")
+	if job != "" && !logJobID.MatchString(job) {
+		writeError(w, http.StatusBadRequest, "invalid job ID")
+		return
+	}
+
+	// group=1 lists runs of repeats, group=kind every entry of one kind in
+	// one row; row asks for the details of one row of either.
+	groupBy := r.URL.Query().Get("group")
+	group := groupBy == "1" || groupBy == "kind"
+	row := r.URL.Query().Get("row")
+	if row != "" && (!group || !logRowID.MatchString(row)) {
+		writeError(w, http.StatusBadRequest, "invalid row")
+		return
+	}
+
+	// from and to (Unix seconds) zoom into part of the period; hide lists
+	// kinds to leave out.
+	var from, to time.Time
+	if fStr, tStr := r.URL.Query().Get("from"), r.URL.Query().Get("to"); fStr != "" || tStr != "" {
+		f, errF := strconv.ParseInt(fStr, 10, 64)
+		t, errT := strconv.ParseInt(tStr, 10, 64)
+		if errF != nil || errT != nil || f <= 0 || t <= f {
+			writeError(w, http.StatusBadRequest, "from and to must be Unix times, from before to")
+			return
+		}
+		from, to = time.Unix(f, 0), time.Unix(t, 0)
+	}
+	var hide []string
+	if h := r.URL.Query().Get("hide"); h != "" {
+		hide = strings.Split(h, ",")
+		if len(hide) > maxLogHide {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("at most %d kinds can be hidden", maxLogHide))
+			return
+		}
+		for _, k := range hide {
+			if !logKindID.MatchString(k) {
+				writeError(w, http.StatusBadRequest, "invalid kind to hide")
+				return
+			}
+		}
+	}
+
+	logs, err := s.adapter.GetLogs(cups.LogQuery{
+		Lines:   lines,
+		Level:   level,
+		Hours:   hours,
+		Printer: printer,
+		Job:     job,
+		Search:  search,
+		Cause:   cause,
+		From:    from,
+		To:      to,
+		Hide:    hide,
+		Group:   group,
+		ByKind:  groupBy == "kind",
+		Row:     row,
+	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if logs == nil {
-		logs = []cups.LogEntry{}
+	if row != "" && logs.Detail == nil {
+		writeError(w, http.StatusNotFound, "that row is no longer in the log")
+		return
 	}
 	writeJSON(w, http.StatusOK, logs)
 }
+
+const (
+	defaultLogHours = 24
+	maxLogHours     = 30 * 24
+	maxLogSearchLen = 200
+	maxLogHide      = 50
+)
+
+// logKindID is the form of a kind of log entry (LogRow.Kind).
+var logKindID = regexp.MustCompile(`^p[0-9a-f]{16}$`)
+
+// logCauseCode is the form of a diagnostic code, such as "filter_failed".
+var logCauseCode = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
+
+// logRowID is the form of a row ID of the grouped logs list: r for a run,
+// p for a kind.
+var logRowID = regexp.MustCompile(`^[rp][0-9a-f]{16}$`)
+
+// logJobID is the form of a CUPS job ID.
+var logJobID = regexp.MustCompile(`^[0-9]{1,10}$`)
 
 func (s *Server) handleGetLaunchAgent(w http.ResponseWriter, r *http.Request) {
 	if s.launchAgentDisabled {
@@ -621,27 +823,41 @@ func (s *Server) handleGetLaunchAgent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, status)
 }
 
-func (s *Server) handleManageLaunchAgent(w http.ResponseWriter, r *http.Request) {
+// handleSetStartAtLogin turns starting this web interface at login on or
+// off. It doesn't start or stop anything now, so the page making the request
+// keeps working.
+func (s *Server) handleSetStartAtLogin(w http.ResponseWriter, r *http.Request) {
 	if s.launchAgentDisabled {
 		writeError(w, http.StatusForbidden, "Auto-start is not available in the on-demand desktop app")
 		return
 	}
 	var body struct {
-		Action string `json:"action"` // "install" or "uninstall"
+		StartAtLogin *bool `json:"start_at_login"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.StartAtLogin == nil {
+		writeError(w, http.StatusBadRequest, `request body must be {"start_at_login": true} or {"start_at_login": false}`)
 		return
 	}
 
-	if err := s.adapter.ManageLaunchAgent(body.Action); err != nil {
+	status, err := s.adapter.GetLaunchAgentStatus()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if !status.Supported {
+		writeError(w, http.StatusBadRequest, "starting at login is only supported on macOS")
+		return
+	}
+
+	if err := s.adapter.SetStartAtLogin(*body.StartAtLogin); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	s.events.Broadcast(SSEEvent{Type: "launchagent", Action: body.Action})
-	writeJSON(w, http.StatusOK, map[string]string{
-		"status":  "ok",
-		"message": fmt.Sprintf("LaunchAgent %s action completed successfully", body.Action),
-	})
+	action := "disable"
+	if *body.StartAtLogin {
+		action = "enable"
+	}
+	s.events.Broadcast(SSEEvent{Type: "launchagent", Action: action})
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "start_at_login": *body.StartAtLogin})
 }

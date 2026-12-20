@@ -11,6 +11,7 @@ import (
 	"github.com/PaperCutSoftware/cups-web-interface/internal/cups"
 	"github.com/PaperCutSoftware/cups-web-interface/internal/macos"
 	"github.com/PaperCutSoftware/cups-web-interface/internal/peercred"
+	"github.com/PaperCutSoftware/cups-web-interface/internal/version"
 	"github.com/PaperCutSoftware/cups-web-interface/internal/web"
 	"io"
 	"log"
@@ -47,6 +48,9 @@ func main() {
 		case "help", "--help", "-h":
 			printUsage()
 			return
+		case "version", "--version", "-version":
+			fmt.Println("cups-webui " + version.Version)
+			return
 		case "serve":
 			// Strip "serve" subcommand argument and proceed with standard flag parsing
 			os.Args = append([]string{os.Args[0]}, os.Args[2:]...)
@@ -63,6 +67,7 @@ Usage:
   cups-webui [serve] [flags]          Start the CUPS webui server (default)
   cups-webui open [flags]             Open CUPS webui in the default browser with active session token
   cups-webui launchagent <command>    Manage the macOS background LaunchAgent service
+  cups-webui version                  Show the version
 
 LaunchAgent Commands:
   install [-port <int>]               Generate plist and register cups-webui to launch on login (default port 6310)
@@ -149,7 +154,7 @@ func runServer() {
 
 		fmt.Println()
 		fmt.Println("==================================================")
-		fmt.Printf("  🖨️  CUPS webui v0.1.0\n")
+		fmt.Printf("  🖨️  CUPS webui v%s\n", version.Version)
 		fmt.Printf("  Serving at:    %s\n", targetURL)
 		fmt.Printf("  Session URL:   %s\n", browserURL)
 		if *mockMode {

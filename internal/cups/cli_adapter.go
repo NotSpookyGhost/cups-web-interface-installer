@@ -3,12 +3,13 @@ package cups
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"github.com/PaperCutSoftware/cups-web-interface/internal/macos"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -48,7 +49,12 @@ type CLIAdapter struct {
 	Accessories *AccessoryManager
 	accOnce     sync.Once
 
-	dupMu sync.Mutex // one duplicate at a time, so two can't race for a name
+	queueMu sync.Mutex // one add or duplicate at a time, so two can't race for a name
+
+	logCache logFileCache // parsed error_log files, reused while unchanged
+
+	osMu      sync.Mutex
+	osVersion string // the macOS version, read once it can be
 }
 
 // NewCLIAdapter creates a new CLI-based CUPS adapter.
@@ -82,10 +88,22 @@ func (a *CLIAdapter) runCommand(ctx context.Context, name string, args ...string
 				errStr = cleaned
 			}
 		}
-		return stdout.String(), fmt.Errorf("command %s %v failed: %s", name, args, errStr)
+		return stdout.String(), &CommandError{Name: name, Args: args, Detail: errStr}
 	}
 
 	return stdout.String(), nil
+}
+
+// CommandError is a CUPS command that failed. Detail is what the command
+// reported, or how it ended when it reported nothing.
+type CommandError struct {
+	Name   string
+	Args   []string
+	Detail string
+}
+
+func (e *CommandError) Error() string {
+	return fmt.Sprintf("command %s %v failed: %s", e.Name, e.Args, e.Detail)
 }
 
 // GetPrinters retrieves all printers and classes with their statuses, URIs, and details.
@@ -436,6 +454,24 @@ func (a *CLIAdapter) SetDefaultPrinter(name string) error {
 	return nil
 }
 
+// macOSVersion returns the macOS version, such as "15.2", for the logs
+// export's header, or "" elsewhere. The status is polled every few seconds and
+// the version can't change while the server runs, so sw_vers runs until it
+// first succeeds, not on every poll.
+func (a *CLIAdapter) macOSVersion(ctx context.Context) string {
+	if runtime.GOOS != "darwin" {
+		return ""
+	}
+	a.osMu.Lock()
+	defer a.osMu.Unlock()
+	if a.osVersion == "" {
+		if out, err := a.runCommand(ctx, "sw_vers", "-productVersion"); err == nil {
+			a.osVersion = strings.TrimSpace(out)
+		}
+	}
+	return a.osVersion
+}
+
 // GetSystemStatus retrieves current CUPS daemon status and version.
 func (a *CLIAdapter) GetSystemStatus() (*SystemStatus, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), a.timeout)
@@ -458,6 +494,8 @@ func (a *CLIAdapter) GetSystemStatus() (*SystemStatus, error) {
 	} else {
 		status.CUPSVersion = "2.x (Standard CUPS)"
 	}
+
+	status.OSVersion = a.macOSVersion(ctx)
 
 	// Check cupsctl
 	ctlOut, err := a.runCommand(ctx, "cupsctl")
@@ -739,9 +777,6 @@ func formatChoiceLabel(key, choice string) string {
 
 // AddPrinter creates a new print queue using lpadmin.
 func (a *CLIAdapter) AddPrinter(params AddPrinterParams) error {
-	ctx, cancel := context.WithTimeout(context.Background(), a.timeout)
-	defer cancel()
-
 	if !IsValidPrinterName(params.Name) {
 		return fmt.Errorf("invalid printer name %q: max 127 bytes, must not start with '-', and no spaces, control characters or / \\ ' \" ? #", params.Name)
 	}
@@ -768,9 +803,26 @@ func (a *CLIAdapter) AddPrinter(params AddPrinterParams) error {
 		args = append(args, "-o", "printer-is-shared=false")
 	}
 
-	if params.PPDPath != "" {
+	switch {
+	case len(params.PPDContent) > 0:
+		// An uploaded driver goes to lpadmin through a private file of our
+		// own; a path is never taken from the request.
+		f, err := os.CreateTemp("", "cups-webui-upload-*.ppd")
+		if err != nil {
+			return fmt.Errorf("couldn't store the uploaded PPD: %w", err)
+		}
+		defer os.Remove(f.Name())
+		_, werr := f.Write(params.PPDContent)
+		if cerr := f.Close(); werr == nil {
+			werr = cerr
+		}
+		if werr != nil {
+			return fmt.Errorf("couldn't store the uploaded PPD: %w", werr)
+		}
+		args = append(args, "-P", f.Name())
+	case params.PPDPath != "":
 		args = append(args, "-P", params.PPDPath)
-	} else if params.Model != "" {
+	case params.Model != "":
 		if filepath.IsAbs(params.Model) {
 			args = append(args, "-P", params.Model)
 		} else {
@@ -778,15 +830,74 @@ func (a *CLIAdapter) AddPrinter(params AddPrinterParams) error {
 		}
 	}
 
-	if _, err := a.runCommand(ctx, "lpadmin", args...); err != nil {
-		return fmt.Errorf("failed to create printer: %w", err)
+	// Check the name again under the lock, just before lpadmin: lpadmin -p
+	// changes an existing queue, and the cleanup below must only ever remove
+	// a queue this call created.
+	a.queueMu.Lock()
+	defer a.queueMu.Unlock()
+	printers, err := a.GetPrinters()
+	if err != nil {
+		return fmt.Errorf("could not check for an existing queue with this name: %w", err)
+	}
+	if existing := FindPrinterFold(printers, params.Name); existing != nil {
+		return fmt.Errorf("%w: a printer queue named %q already exists; choose a different name or edit the existing printer", ErrQueueExists, existing.Name)
 	}
 
-	// Ensure queue is accepting jobs and enabled
-	_, _ = a.runCommand(ctx, "cupsenable", params.Name)
-	_, _ = a.runCommand(ctx, "cupsaccept", params.Name)
+	ctx, cancel := context.WithTimeout(context.Background(), addPrinterStepsTime)
+	defer cancel()
+	if _, err := a.runCommand(ctx, "lpadmin", args...); err != nil {
+		// lpadmin can fail or be stopped after cupsd has created the queue,
+		// so make sure nothing half-made is left behind.
+		reason := describeAddFailure(err, ctx.Err() != nil, params.Model)
+		if !a.removeHalfMadeQueue(params.Name) {
+			return fmt.Errorf("%s. A half-made queue named %s could not be removed; delete it", reason, params.Name)
+		}
+		return errors.New(reason)
+	}
+
+	// -E has already enabled the queue and set it accepting; these make sure.
+	for _, cmd := range []string{"cupsenable", "cupsaccept"} {
+		ctx, cancel := context.WithTimeout(context.Background(), a.timeout)
+		_, _ = a.runCommand(ctx, cmd, params.Name)
+		cancel()
+	}
 
 	return nil
+}
+
+// ErrQueueExists is returned when a queue with the requested name (compared
+// as CUPS does, ignoring case) already exists.
+var ErrQueueExists = errors.New("queue already exists")
+
+// addPrinterStepsTime bounds lpadmin when a queue is added. With the IPP
+// Everywhere driver lpadmin asks the printer for its capabilities and waits
+// up to 30 seconds for an answer, and cupsd can be restarted part way by
+// print management software that watches for new queues.
+const addPrinterStepsTime = 45 * time.Second
+
+// AddPrinterTimeBudget is the longest adding a queue can take, including the
+// name check before it and removing a half-made queue after a failure. The
+// HTTP handler allows its response this long.
+const AddPrinterTimeBudget = addPrinterStepsTime + halfMadeQueueCleanupTime + 15*time.Second
+
+// describeAddFailure says why lpadmin couldn't add a queue, in words an
+// admin can act on, without the command line.
+func describeAddFailure(err error, timedOut bool, model string) string {
+	var reason string
+	var cmdErr *CommandError
+	switch {
+	case timedOut:
+		reason = fmt.Sprintf("CUPS didn't finish creating the queue within %d seconds", int(addPrinterStepsTime/time.Second))
+	case errors.As(err, &cmdErr):
+		reason = strings.TrimPrefix(cmdErr.Detail, cmdErr.Name+": ")
+	default:
+		reason = err.Error()
+	}
+	msg := "failed to create printer: " + reason
+	if model == "everywhere" {
+		msg += ". IPP Everywhere asks the printer for its capabilities while the queue is created, so the printer must be on and reachable from this Mac; otherwise choose a driver for it"
+	}
+	return msg
 }
 
 // ModifyPrinter updates an existing queue's URI, description, location, and sharing state.
@@ -852,7 +963,7 @@ func (a *CLIAdapter) SetPrinterDriver(name string, modelOrPPD string) error {
 	}
 
 	// A new PPD starts from the driver defaults. Keep the admin's manual
-	// accessory settings (they are only dropped by "Reset to detected values").
+	// accessory settings (they are only dropped by "Undo manual settings").
 	if err := a.accessories().ReapplyOverrides(name); err != nil {
 		return fmt.Errorf("driver updated, but manual accessory settings could not be re-applied: %w", err)
 	}
@@ -1168,20 +1279,9 @@ func (a *CLIAdapter) ValidatePPD(content []byte) (*PPDValidationResult, error) {
 	cmd.Stderr = &stderr
 	runErr := cmd.Run()
 
-	outStr := stdout.String() + "\n" + stderr.String()
+	failures := ppdReadFailures(runErr, ctx.Err() != nil, stdout.String()+"\n"+stderr.String())
 	var warnings []string
-	var errors []string
 	model := "Custom PostScript Printer"
-
-	lines := strings.Split(outStr, "\n")
-	for _, l := range lines {
-		l = strings.TrimSpace(l)
-		if strings.HasPrefix(l, "WARN:") {
-			warnings = append(warnings, strings.TrimPrefix(l, "WARN: "))
-		} else if strings.HasPrefix(l, "FAIL:") {
-			errors = append(errors, strings.TrimPrefix(l, "FAIL: "))
-		}
-	}
 
 	// Try extracting ModelName from raw content
 	for _, line := range bytes.Split(content, []byte("\n")) {
@@ -1198,16 +1298,61 @@ func (a *CLIAdapter) ValidatePPD(content []byte) (*PPDValidationResult, error) {
 	// Security inspection for prohibited or hazardous directives (CVE-2024-47176 mitigation)
 	secWarnings, secErrors := InspectDangerousPPDDirectives(content)
 	warnings = append(warnings, secWarnings...)
-	errors = append(errors, secErrors...)
+	failures = append(failures, secErrors...)
 
-	valid := runErr == nil && len(errors) == 0
+	valid := len(failures) == 0
 
 	return &PPDValidationResult{
 		Valid:    valid,
 		Model:    model,
 		Warnings: warnings,
-		Errors:   errors,
+		Errors:   failures,
 	}, nil
+}
+
+// cupstestppdConformance is cupstestppd's exit status when the file is a
+// readable PPD that only falls short of the PPD specification in details.
+const cupstestppdConformance = 4
+
+// ppdReadFailures says why an upload can't be used as a PPD, from how
+// cupstestppd -v ended; nil means it can. Like CUPS itself, which only checks
+// that the file starts "*PPD-Adobe", it doesn't object to conformance
+// details: genuine vendor drivers, and the PPDs macOS makes for AirPrint
+// printers, often fail them and work.
+func ppdReadFailures(runErr error, timedOut bool, out string) []string {
+	var exitErr *exec.ExitError
+	switch {
+	case runErr == nil:
+		return nil
+	case timedOut:
+		return []string{"checking the file took too long"}
+	case errors.As(runErr, &exitErr) && exitErr.ExitCode() == cupstestppdConformance:
+		return nil
+	}
+	if _, failures := parseCupstestppd(out); len(failures) > 0 {
+		return failures
+	}
+	return []string{"the file couldn't be read as a PPD"}
+}
+
+// parseCupstestppd collects the failures and warnings in cupstestppd -v
+// output, which marks them "**FAIL**" and "WARN" ("FAIL:" and "WARN:" are
+// accepted too).
+func parseCupstestppd(out string) (warnings, failures []string) {
+	for _, l := range strings.Split(out, "\n") {
+		l = strings.TrimSpace(l)
+		switch {
+		case strings.HasPrefix(l, "**FAIL**"):
+			failures = append(failures, strings.TrimSpace(strings.TrimPrefix(l, "**FAIL**")))
+		case strings.HasPrefix(l, "FAIL:"):
+			failures = append(failures, strings.TrimSpace(strings.TrimPrefix(l, "FAIL:")))
+		case strings.HasPrefix(l, "WARN:"):
+			warnings = append(warnings, strings.TrimSpace(strings.TrimPrefix(l, "WARN:")))
+		case strings.HasPrefix(l, "WARN "):
+			warnings = append(warnings, strings.TrimSpace(strings.TrimPrefix(l, "WARN")))
+		}
+	}
+	return warnings, failures
 }
 
 // GetServerSettings fetches global cupsctl configurations.
@@ -1236,8 +1381,15 @@ func (a *CLIAdapter) GetServerSettings() (*ServerSettings, error) {
 		case "_remote_any", "_remote_printers":
 			settings.RemotePrinters = (v == "1")
 		case "_debug_logging":
-			settings.DebugLogging = (v == "1")
+			if v == "1" {
+				settings.LogLevel = "debug"
+			}
 		}
+	}
+
+	// cupsctl only says whether debug logging is on; cupsd.conf has the level.
+	if level := readCupsdLogLevel(); level != "" {
+		settings.LogLevel = level
 	}
 
 	return settings, nil
@@ -1261,10 +1413,10 @@ func (a *CLIAdapter) SetServerSettings(settings ServerSettings) error {
 		args = append(args, "--no-remote-any")
 	}
 
-	if settings.DebugLogging {
-		args = append(args, "--debug-logging")
-	} else {
-		args = append(args, "--no-debug-logging")
+	// Only when asked: --[no-]debug-logging would replace any other level
+	// (such as "info") with "debug" or "warn".
+	if settings.LogLevel != "" {
+		args = append(args, "LogLevel="+settings.LogLevel)
 	}
 
 	if _, err := a.runCommand(ctx, "cupsctl", args...); err != nil {
@@ -1272,76 +1424,6 @@ func (a *CLIAdapter) SetServerSettings(settings ServerSettings) error {
 	}
 
 	return nil
-}
-
-// readTailLog safely reads at most maxBytes from the end of a log file without buffering entire huge files in RAM.
-func readTailLog(path string, maxBytes int64) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	stat, err := f.Stat()
-	if err != nil {
-		return "", err
-	}
-
-	size := stat.Size()
-	offset := int64(0)
-	readLen := size
-	if size > maxBytes {
-		offset = size - maxBytes
-		readLen = maxBytes
-		if _, err := f.Seek(offset, io.SeekStart); err != nil {
-			return "", err
-		}
-	}
-
-	buf := make([]byte, readLen)
-	n, err := io.ReadFull(f, buf)
-	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
-		return "", err
-	}
-	return string(buf[:n]), nil
-}
-
-// GetLogs retrieves and parses entries from /var/log/cups/error_log.
-func (a *CLIAdapter) GetLogs(lines int, level string) ([]LogEntry, error) {
-	if lines <= 0 {
-		lines = 100
-	} else if lines > 1000 {
-		lines = 1000
-	}
-
-	logPaths := []string{
-		"/var/log/cups/error_log",
-		"/private/var/log/cups/error_log",
-	}
-
-	var content string
-	for _, p := range logPaths {
-		if data, err := readTailLog(p, 2<<20); err == nil && data != "" { // Max 2MB buffer
-			content = data
-			break
-		}
-	}
-
-	if content == "" {
-		// Fallback: try reading using tail if direct file read fails
-		ctx, cancel := context.WithTimeout(context.Background(), a.timeout)
-		defer cancel()
-		if out, err := a.runCommand(ctx, "tail", "-n", fmt.Sprintf("%d", lines*2), "/var/log/cups/error_log"); err == nil {
-			content = out
-		}
-	}
-
-	if content == "" {
-		return []LogEntry{}, nil
-	}
-
-	entries := ParseErrorLog(content, lines, level)
-	return entries, nil
 }
 
 // GetLaunchAgentStatus returns the current status of the LaunchAgent.
@@ -1364,22 +1446,17 @@ func (a *CLIAdapter) GetLaunchAgentStatus() (*LaunchAgentStatus, error) {
 	}, nil
 }
 
-// ManageLaunchAgent handles install or uninstall operations for the LaunchAgent.
-func (a *CLIAdapter) ManageLaunchAgent(action string) error {
+// SetStartAtLogin writes or deletes the LaunchAgent that starts this web
+// interface at login. Nothing is started or stopped now: the instance serving
+// the request keeps running, and a new login entry takes effect at next login.
+func (a *CLIAdapter) SetStartAtLogin(enabled bool) error {
 	binPath, err := os.Executable()
 	if err != nil {
 		binPath = os.Args[0]
 	}
-	switch strings.ToLower(action) {
-	case "install":
-		port := a.ListenPort
-		if port == 0 {
-			port = 6310
-		}
-		return macos.Install(binPath, port, "127.0.0.1")
-	case "uninstall":
-		return macos.Uninstall()
-	default:
-		return fmt.Errorf("unknown LaunchAgent action: %q (expected 'install' or 'uninstall')", action)
+	port := a.ListenPort
+	if port == 0 {
+		port = 6310
 	}
+	return macos.SetStartAtLogin(binPath, port, "127.0.0.1", enabled)
 }

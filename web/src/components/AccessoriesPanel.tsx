@@ -18,6 +18,7 @@ import type {
 } from '../types/cups';
 import { api } from '../api/client';
 import { choiceLabel, isFitted } from '../utils/accessories';
+import { Select } from './Select';
 
 // Text from the feature brief; shown before every save.
 const WARNING_TEXT =
@@ -31,10 +32,11 @@ const SOURCE_BADGES: Partial<Record<AccessorySource, { label: string; title: str
     title: 'Set by an administrator in this app.',
     className: 'bg-violet-100 text-violet-800 border-violet-300 dark:bg-violet-950 dark:text-violet-200 dark:border-violet-800',
   },
+  // CUPS doesn't record who set a value, so this can't say it was detected.
   detected: {
-    label: 'Detected',
+    label: 'Not the driver default',
     title:
-      "Differs from the driver's default and wasn't set in this app: found by the driver's setup when the queue was added, or changed outside this app.",
+      "Differs from the driver's default and wasn't set in this app. It may have been found by the driver's setup when the queue was added, or set outside this app, for example with lpadmin; CUPS doesn't record which.",
     className: 'bg-sky-100 text-sky-800 border-sky-300 dark:bg-sky-950 dark:text-sky-200 dark:border-sky-800',
   },
 };
@@ -251,9 +253,9 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
     setSaving(true);
     setError(null);
     try {
-      finish(await api.resetAccessories(printerName), 'Manual settings removed. The queue has its detected values again.');
+      finish(await api.resetAccessories(printerName), 'Manual settings removed. The queue has the values it had before them.');
     } catch (err) {
-      fail(err, 'Failed to reset accessories');
+      fail(err, "Couldn't undo the manual settings");
     } finally {
       setSaving(false);
     }
@@ -274,19 +276,26 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
   const renderRow = (o: AccessoryOption) => {
     const id = `manual-acc-${o.key}`;
     const changed = editing && draft[o.key] !== o.value;
+    // The name's line is as tall as the control beside it, so the two
+    // centre on each other; the badge sits with the name, so the values and
+    // dropdowns form one column. On a narrow screen the control wraps below.
+    const lineHeight = editing ? 'min-h-8' : 'min-h-6';
     return (
-      <li key={o.key} className="px-3 py-2 text-xs flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          {editing ? (
-            <label htmlFor={id} title={o.key} className="font-semibold text-slate-800 dark:text-slate-200">
-              {o.label}
-            </label>
-          ) : (
-            <span title={o.key} className="font-semibold text-slate-800 dark:text-slate-200">
-              {o.label}
-            </span>
-          )}
-          {changed && <span className="ml-2 text-violet-700 dark:text-violet-300">(changed)</span>}
+      <li key={o.key} className="px-3 py-2 text-xs flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
+        <div className="flex-1 min-w-40">
+          <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${lineHeight}`}>
+            {editing ? (
+              <label htmlFor={id} title={o.key} className="font-semibold text-slate-800 dark:text-slate-200">
+                {o.label}
+              </label>
+            ) : (
+              <span title={o.key} className="font-semibold text-slate-800 dark:text-slate-200">
+                {o.label}
+              </span>
+            )}
+            <SourceBadge source={o.source} />
+            {changed && <span className="text-violet-700 dark:text-violet-300">(changed)</span>}
+          </div>
           {o.override && !o.override_replaced && (
             <p className="text-slate-500 dark:text-slate-400 mt-0.5">
               <span title="Recorded by this app on this Mac, for the account running it. A note, not an audit log.">
@@ -302,14 +311,15 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className={`flex items-center max-w-full ${lineHeight}`}>
           {editing ? (
-            <select
+            <Select
               id={id}
               value={draft[o.key] ?? o.value}
               disabled={saving || confirming !== null}
               onChange={(e) => setDraft((prev) => ({ ...prev, [o.key]: e.target.value }))}
-              className="w-56 px-2 py-1 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              compact
+              wrapperClassName="w-56 min-w-0"
             >
               {o.choices.map((c) => (
                 <option key={c.name} value={c.name}>
@@ -317,13 +327,12 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
                   {c.name === o.driver_default ? ' (driver default)' : ''}
                 </option>
               ))}
-            </select>
+            </Select>
           ) : (
             <span className={isFitted(o) ? 'text-slate-800 dark:text-slate-200 font-medium' : 'text-slate-500 dark:text-slate-400'}>
               {choiceLabel(o, o.value)}
             </span>
           )}
-          <SourceBadge source={o.source} />
         </div>
       </li>
     );
@@ -515,7 +524,7 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
                 <span>
                   {confirming === 'save'
                     ? `Save ${changes.length} manual ${changes.length === 1 ? 'setting' : 'settings'}?`
-                    : 'Reset to detected values?'}
+                    : 'Undo manual settings?'}
                 </span>
               </div>
               <div id={`${warningId}-text`} className="space-y-2">
@@ -565,11 +574,11 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
                   type="button"
                   onClick={() => startConfirm('reset')}
                   disabled={!report.has_overrides || saving}
-                  title={report.has_overrides ? undefined : 'No manual settings to reset'}
+                  title={report.has_overrides ? undefined : 'No manual settings to undo'}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Reset to detected values</span>
+                  <span>Undo manual settings</span>
                 </button>
               )}
             </div>
@@ -595,7 +604,7 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
                 >
                   {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
-                  <span>{confirming === 'save' ? 'Save to CUPS' : 'Reset'}</span>
+                  <span>{confirming === 'save' ? 'Save to CUPS' : 'Undo'}</span>
                 </button>
               ) : (
                 <button

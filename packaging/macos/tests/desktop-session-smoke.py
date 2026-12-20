@@ -33,7 +33,8 @@ def exercise(home):
         assert size()=='Letter'
         assert request(opts,'PUT',{'options':{'PageSize':'A4'}})[0]==200
         assert size()=='A4'
-        assert request('/api/v1/system/launchagent','POST',{'action':'install'})[0]==403
+        assert request('/api/v1/system/launchagent','POST',{'start_at_login':True})[0]==403
+        assert request('/api/v1/system/launchagent','POST',{'start_at_login':False})[0]==403
         assert not json.loads(request('/api/v1/system/launchagent')[1])['supported']
         assert not (Path(home)/'.cups-webui'/'session.json').exists()
         assert not (Path(home)/'Library'/'LaunchAgents').exists()

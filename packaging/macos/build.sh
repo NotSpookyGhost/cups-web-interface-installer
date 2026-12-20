@@ -5,6 +5,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 out="${1:-"$root/dist"}"
 mkdir -p "$out"
+version=1.0.6
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 app="$stage/payload/CUPS Web UI.app"
@@ -27,13 +28,34 @@ for arch in arm64 x86_64; do
 done
 /usr/bin/lipo -create "$stage/launcher-arm64" "$stage/launcher-x86_64" \
   -output "$app/Contents/MacOS/CUPSWebUILauncher"
+/usr/bin/codesign --force --sign - "$binary"
 /usr/bin/codesign --force --sign - "$app"
-pkg="$out/CUPS-Web-UI-1.0.5-Release-Unsigned.pkg"
+# Build a distinct on-demand app for running directly from USB.
+portable="$stage/portable/CUPS Web UI Portable.app"
+mkdir -p "$stage/portable"
+ditto "$app" "$portable"
+cp "$here/PortableIcon.icns" "$portable/Contents/Resources/AppIcon.icns"
+for arch in arm64 x86_64; do
+  /usr/bin/xcrun clang -target "$arch-apple-macos14.0" -O2 -fblocks \
+    '-DAPP_DISPLAY_NAME="CUPS Web UI Portable"' "$here/Launcher.c" -o "$stage/portable-$arch"
+done
+/usr/bin/lipo -create "$stage/portable-arm64" "$stage/portable-x86_64" \
+  -output "$portable/Contents/MacOS/CUPSWebUILauncher"
+/usr/bin/plutil -replace CFBundleIdentifier -string app.bytedev.cups-webui.portable "$portable/Contents/Info.plist"
+/usr/bin/plutil -replace CFBundleName -string "CUPS Web UI Portable" "$portable/Contents/Info.plist"
+/usr/bin/plutil -replace CFBundleDisplayName -string "CUPS Web UI Portable" "$portable/Contents/Info.plist"
+/usr/bin/codesign --force --sign - "$portable"
+/usr/bin/codesign --verify --deep --strict "$portable"
+/usr/bin/codesign --verify --deep --strict "$app"
+zip="$out/CUPS-Web-UI-$version-Portable-Unsigned.zip"
+/usr/bin/ditto -c -k --sequesterRsrc --keepParent "$portable" "$zip"
+pkg="$out/CUPS-Web-UI-$version-Release-Unsigned.pkg"
 # One interactive launch, never a login agent or elevated server.
 mkdir -p "$stage/scripts"
 cp "$here/postinstall" "$stage/scripts/"
 chmod 0755 "$stage/scripts/postinstall"
 /usr/bin/pkgbuild --root "$stage/payload" --scripts "$stage/scripts" --install-location /Applications \
-  --identifier app.bytedev.cups-webui.field-test --version 1.0.5 "$pkg"
+  --identifier app.bytedev.cups-webui.field-test --version "$version" "$pkg"
 /usr/sbin/pkgutil --payload-files "$pkg"
-printf '\nBuilt: %s\n' "$pkg"
+(cd "$out" && /usr/bin/shasum -a 256 "$(basename "$pkg")" "$(basename "$zip")" > SHA256SUMS.txt)
+printf '\nBuilt: %s\n' "$pkg" "$zip"

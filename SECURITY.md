@@ -36,7 +36,7 @@ Include the affected version or commit, steps to reproduce, and the impact you o
 
 ## 3. Subprocess Execution & Command Sanitization
 
-`cups-webui` acts as a management proxy over CUPS command-line utilities (`lpadmin`, `lpstat`, `lpoptions`, `cancel`, `cupsctl`, `cupsenable`, `cupsdisable`, `cupsaccept`, `cupsreject`, `ipptool`). All subprocess invocations adhere to strict security boundaries:
+`cups-webui` acts as a management proxy over CUPS command-line utilities (`lpadmin`, `lpstat`, `lpoptions`, `cancel`, `cupsctl`, `cupsenable`, `cupsdisable`, `cupsaccept`, `cupsreject`, `ipptool`), and `sw_vers` for the macOS version. All subprocess invocations adhere to strict security boundaries:
 
 * **No Shell Interpolation:** All commands execute via discrete `argv` arrays directly through `os/exec` (never through `/bin/sh` or a shell interpreter).
 * **Strict Parameter Whitelisting:**
@@ -54,3 +54,4 @@ Include the affected version or commit, steps to reproduce, and the impact you o
 
 * **System Path Whitelisting:** PPD file selection is restricted to recognized system driver locations (`/Library/Printers/`, `/System/Library/Printers/`, the CUPS model directories under `/usr/share`, `/usr/local/share` and `/opt/homebrew/share`, and `/etc/cups/ppd/`). Temporary and home-directory locations are rejected.
 * **Directive Inspection:** Uploaded PPD files are inspected to block known dangerous directives, including `*FoomaticRIPCommandLine` (CVE-2024-47176), and to warn about filter paths outside the standard system locations.
+* **Uploaded Drivers:** A `.ppd.gz` upload is unpacked before it is inspected, so the checks see the text that is installed. When a queue is created with an uploaded PPD, the server inspects it again and writes it to a private temporary file of its own, which it passes to `lpadmin -P` and then deletes. The browser never supplies a file path. An upload is refused if `cupstestppd` can't read it as a PPD; like CUPS itself, the app doesn't refuse a driver for falling short of the PPD specification in details.

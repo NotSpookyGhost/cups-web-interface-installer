@@ -40,6 +40,10 @@ static size_t ready_len;
 static char ready[192];
 static char binary[PATH_MAX];
 static int mock;
+#ifndef APP_DISPLAY_NAME
+#define APP_DISPLAY_NAME "CUPS Web UI"
+#endif
+typedef void (^ObjectReply)(Obj);
 extern char **environ;
 extern int _NSGetExecutablePath(char *, uint32_t *);
 
@@ -93,6 +97,17 @@ static void choose_navigation(Obj self, Sel cmd, Obj view, Obj action, PolicyRep
     Obj url = GET(GET(action,"request"),"URL");
     Obj target = GET(action,"targetFrame");
     Obj port = GET(url,"port");
+    /* Blob downloads originate from the private local page, and each
+       export requires the user's selection of a destination. Never allow
+       external navigation or arbitrary external downloads. */
+    char blob_prefix[64];
+    snprintf(blob_prefix,sizeof(blob_prefix),"blob:http://127.0.0.1:%lu/",local_port);
+    const char *absolute_url = utf8(GET(url,"absoluteString"));
+    if (absolute_url && local_port && strncmp(absolute_url,blob_prefix,strlen(blob_prefix))==0 &&
+        CALL(BoolCall)(action,selector("shouldPerformDownload"))) {
+        reply(2); /* WKNavigationActionPolicyDownload */
+        return;
+    }
     if (target && same(GET(url,"scheme"),"http") && same(GET(url,"host"),"127.0.0.1") &&
         port && CALL(unsigned long)(port,selector("unsignedLongValue")) == local_port) {
         reply(1); /* WKNavigationActionPolicyAllow */
@@ -107,6 +122,33 @@ static void choose_navigation(Obj self, Sel cmd, Obj view, Obj action, PolicyRep
             (void)CALL(BoolCall,Obj)(workspace,selector("openURL:"),url);
         }
     }
+}
+
+/* WebKit's file chooser for PPD uploads. The user selects the file; the
+   existing API validates the contents again before CUPS receives it. */
+static void open_panel(Obj self, Sel cmd, Obj view, Obj parameters, Obj frame, ObjectReply reply) {
+    (void)self; (void)cmd; (void)view; (void)parameters;
+    if (!CALL(BoolCall)(frame,selector("isMainFrame"))) { reply(NULL); return; }
+    Obj panel=GET(class_named("NSOpenPanel"),"openPanel");
+    CALL(void,BoolCall)(panel,selector("setCanChooseDirectories:"),0);
+    CALL(void,BoolCall)(panel,selector("setCanChooseFiles:"),1);
+    CALL(void,BoolCall)(panel,selector("setAllowsMultipleSelection:"),0);
+    reply(CALL(long)(panel,selector("runModal"))==1 ? GET(panel,"URLs") : NULL);
+}
+
+static void did_become_download(Obj self, Sel cmd, Obj view, Obj action, Obj download) {
+    (void)cmd; (void)view; (void)action;
+    SET(download,"setDelegate:",self);
+}
+
+static void choose_download_destination(Obj self, Sel cmd, Obj download, Obj response, Obj suggested, ObjectReply reply) {
+    (void)self; (void)cmd; (void)download; (void)response;
+    /* Use a native Save As panel, not an automatic filesystem write. */
+    Obj panel=GET(class_named("NSSavePanel"),"savePanel");
+    Obj name=GET(suggested,"lastPathComponent");
+    SET(panel,"setNameFieldStringValue:", name ? name : string("cups-log.txt"));
+    CALL(void,BoolCall)(panel,selector("setCanCreateDirectories:"),1);
+    reply(CALL(long)(panel,selector("runModal"))==1 ? GET(panel,"URL") : NULL);
 }
 
 static void failed_navigation(Obj self, Sel cmd, Obj view, Obj nav, Obj error) {
@@ -139,6 +181,7 @@ static void load_page(Obj delegate) {
     webview=CALL(Obj,Rect,Obj)(GET(class_named("WKWebView"),"alloc"),selector("initWithFrame:configuration:"),frame,config);
     if (!webview) { fail_and_quit("The Mac web view could not be created."); return; }
     SET(webview,"setNavigationDelegate:",delegate);
+    SET(webview,"setUIDelegate:",delegate);
     SET(window,"setContentView:",webview);
     Obj url = CALL(Obj,Obj)(class_named("NSURL"),selector("URLWithString:"),string(ready));
     Obj request = CALL(Obj,Obj)(class_named("NSURLRequest"),selector("requestWithURL:"),url);
@@ -211,7 +254,7 @@ static void did_finish(Obj self, Sel cmd, Obj note) {
     Obj bar=GET(class_named("NSMenu"),"new");
     Obj item=GET(class_named("NSMenuItem"),"new");
     Obj menu=GET(class_named("NSMenu"),"new");
-    SET(menu_item(menu,"Quit CUPS Web UI","terminate:","q"),"setTarget:",app);
+    SET(menu_item(menu,"Quit " APP_DISPLAY_NAME,"terminate:","q"),"setTarget:",app);
     SET(item,"setSubmenu:",menu);
     SET(bar,"addItem:",item);
     Obj editItem=GET(class_named("NSMenuItem"),"new");
@@ -236,7 +279,7 @@ static void did_finish(Obj self, Sel cmd, Obj note) {
     if (!window) { fail_and_quit("The application window could not be created."); return; }
     CALL(void,BoolCall)(window,selector("setReleasedWhenClosed:"),0);
     CALL(void,Size)(window,selector("setMinSize:"),(Size){540,400});
-    SET(window,"setTitle:",string("CUPS Web UI"));
+    SET(window,"setTitle:",string(APP_DISPLAY_NAME));
     CALL(void)(window,selector("center"));
     SET(window,"makeKeyAndOrderFront:",NULL);
     CALL(void,BoolCall)(app,selector("activateIgnoringOtherApps:"),1);
@@ -275,7 +318,10 @@ int main(int argc, char **argv) {
         !add_method(cls,selector("applicationShouldTerminateAfterLastWindowClosed:"),(Method)quit_after_window,BOOL_ENCODING "@:@") ||
         !add_method(cls,selector("pollServer:"),(Method)poll_server,"v@:@") ||
         !add_method(cls,selector("webView:decidePolicyForNavigationAction:decisionHandler:"),(Method)choose_navigation,"v@:@@@?") ||
-        !add_method(cls,selector("webView:didFailProvisionalNavigation:withError:"),(Method)failed_navigation,"v@:@@@")) return 1;
+        !add_method(cls,selector("webView:didFailProvisionalNavigation:withError:"),(Method)failed_navigation,"v@:@@@") ||
+        !add_method(cls,selector("webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:"),(Method)open_panel,"v@:@@@@?") ||
+        !add_method(cls,selector("webView:navigationAction:didBecomeDownload:"),(Method)did_become_download,"v@:@@@") ||
+        !add_method(cls,selector("download:decideDestinationUsingResponse:suggestedFilename:completionHandler:"),(Method)choose_download_destination,"v@:@@@@?")) return 1;
     register_class(cls);
     Obj delegate=GET(cls,"new");
     app=GET(class_named("NSApplication"),"sharedApplication");

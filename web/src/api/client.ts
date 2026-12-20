@@ -12,9 +12,31 @@ import type {
   DriverInfo,
   PPDValidationResult,
   ServerSettings,
-  LogEntry,
+  LogsResponse,
   LaunchAgentStatus,
 } from '../types/cups';
+
+/** What the logs page asks the server for; see apiClient.getLogs. */
+export interface LogsQuery {
+  lines?: number;
+  level?: string;
+  hours?: number;
+  search?: string;
+  cause?: string;
+  printer?: string;
+  job?: string;
+  /** List rows of repeated entries; lines then counts rows. */
+  group?: boolean;
+  /** With group: one row for every entry of a kind, wherever it is, not runs of repeats. */
+  byKind?: boolean;
+  /** Zoom into part of the period, in Unix seconds. */
+  from?: number;
+  to?: number;
+  /** Kinds of lines (LogRow.kind) to leave out of the list and the chart. */
+  hide?: string[];
+  /** With group: the details of the row with this ID instead of the list. */
+  row?: string;
+}
 
 const API_BASE = '/api/v1';
 
@@ -277,12 +299,18 @@ export const api = {
     return handleResponse<FleetAuditSummary>(res);
   },
 
-  async addPrinter(params: AddPrinterParams): Promise<{ status: string; message: string; name: string }> {
-    const res = await apiFetch(`${API_BASE}/printers`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
-    });
+  /** Adds a queue. With `ppdFile`, the queue uses that uploaded driver. */
+  async addPrinter(params: AddPrinterParams, ppdFile?: File): Promise<{ status: string; message: string; name: string }> {
+    let init: RequestInit;
+    if (ppdFile) {
+      const formData = new FormData();
+      formData.append('params', JSON.stringify(params));
+      formData.append('ppd', ppdFile);
+      init = { method: 'POST', body: formData };
+    } else {
+      init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params) };
+    }
+    const res = await apiFetch(`${API_BASE}/printers`, init);
     return handleResponse<{ status: string; message: string; name: string }>(res);
   },
 
@@ -359,9 +387,28 @@ export const api = {
     return handleResponse<void>(res);
   },
 
-  async getLogs(lines: number = 100, level: string = 'all'): Promise<LogEntry[]> {
-    const res = await apiFetch(`${API_BASE}/system/logs?lines=${lines}&level=${encodeURIComponent(level)}`);
-    return handleResponse<LogEntry[]>(res);
+  /**
+   * Lists the newest `lines` log entries from the last `hours` that match the
+   * level, search text and root-cause code. `printer` and `job` narrow the
+   * scope, so the summary counts only that queue or job. The server searches
+   * the whole period, not only the entries it returns.
+   */
+  async getLogs(query: LogsQuery): Promise<LogsResponse> {
+    const { lines = 100, level = 'all', hours = 24, search, cause, printer, job, group, byKind, row, from, to, hide } = query;
+    const params = new URLSearchParams({ lines: String(lines), level, hours: String(hours) });
+    if (search) params.set('q', search);
+    if (cause) params.set('cause', cause);
+    if (printer) params.set('printer', printer);
+    if (job) params.set('job', job);
+    if (group) params.set('group', byKind ? 'kind' : '1');
+    if (row) params.set('row', row);
+    if (from && to) {
+      params.set('from', String(Math.floor(from)));
+      params.set('to', String(Math.ceil(to)));
+    }
+    if (hide?.length) params.set('hide', hide.join(','));
+    const res = await apiFetch(`${API_BASE}/system/logs?${params}`);
+    return handleResponse<LogsResponse>(res);
   },
 
   async getLaunchAgentStatus(): Promise<LaunchAgentStatus> {
@@ -369,13 +416,17 @@ export const api = {
     return handleResponse<LaunchAgentStatus>(res);
   },
 
-  async manageLaunchAgent(action: 'install' | 'uninstall'): Promise<{ status: string; message: string }> {
+  /**
+   * Turns starting this web interface at login on or off. Nothing is started
+   * or stopped now; the change takes effect at the next login.
+   */
+  async setStartAtLogin(enabled: boolean): Promise<{ status: string; start_at_login: boolean }> {
     const res = await apiFetch(`${API_BASE}/system/launchagent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action }),
+      body: JSON.stringify({ start_at_login: enabled }),
     });
-    return handleResponse<{ status: string; message: string }>(res);
+    return handleResponse<{ status: string; start_at_login: boolean }>(res);
   },
 
   subscribeEvents(onEvent: (event: { type: string; action?: string; target?: string }) => void): () => void {

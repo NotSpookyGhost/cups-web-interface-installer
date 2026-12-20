@@ -54,6 +54,54 @@ func TestClassifyError(t *testing.T) {
 			expectedSev:  "error",
 		},
 		{
+			name:         "not responding, as CUPS writes it",
+			input:        "[Job 82] The printer is not responding.",
+			expectedCode: "printer_unreachable",
+			expectedSev:  "error",
+		},
+		{
+			name:         "unresponsive job",
+			input:        "[Job 82] Stopping unresponsive job.",
+			expectedCode: "printer_unreachable",
+			expectedSev:  "error",
+		},
+		{
+			name:         "filter errors, as CUPS writes it",
+			input:        "[Job 12] Job stopped due to filter errors; please consult the error_log file for details.",
+			expectedCode: "filter_failed",
+			expectedSev:  "error",
+		},
+		{
+			name:         "backend errors stop a job",
+			input:        "[Job 12] Job stopped due to backend errors; please consult the error_log file for details.",
+			expectedCode: "backend_failed",
+			expectedSev:  "error",
+		},
+		{
+			name:         "backend errors stop a queue",
+			input:        "[Job 3] Printer stopped due to backend errors; please consult the error_log file for details.",
+			expectedCode: "backend_failed",
+			expectedSev:  "error",
+		},
+		{
+			name:         "driverless setup fails",
+			input:        "MacPrintqueue_L_PREMITHU: PPD creation failed: Printer does not support required IPP attributes or document formats.",
+			expectedCode: "driverless_unsupported",
+			expectedSev:  "error",
+		},
+		{
+			name:         "a file CUPS can't open",
+			input:        "Unable to open /etc/cups/cupsd.conf - Permission denied",
+			expectedCode: "file_permission",
+			expectedSev:  "error",
+		},
+		{
+			name:         "debug hint",
+			input:        `[Job 5] Hint: Try setting the LogLevel to "debug" to find out more.`,
+			expectedCode: "debug_needed",
+			expectedSev:  "warning",
+		},
+		{
 			name:         "sandbox denial",
 			input:        "Sandbox: cupsd(123) deny(1) file-read-data",
 			expectedCode: "sandbox_denial",
@@ -220,4 +268,84 @@ E [10/Sep/2026:23:50:00 +1000] Returning IPP server-error for CUPS-Add-Modify-Pr
 	if len(problems) != 4 { // 3 errors + 1 warning
 		t.Errorf("expected 4 problem entries (errors + warnings), got %d", len(problems))
 	}
+}
+
+// TestClassifyCommonCUPSMessages lists the error_log messages an admin of a
+// Mac print setup commonly meets, worded as CUPS 2.3 writes them (scheduler,
+// backends and filters), with the cause each should get. A message with no
+// cause is listed with "" so a gap is a decision, not an accident.
+func TestClassifyCommonCUPSMessages(t *testing.T) {
+	cases := []struct{ msg, code string }{
+		// Reaching the printer.
+		{`[Job 82] The printer is not responding.`, "printer_unreachable"},
+		{`[Job 82] Stopping unresponsive job.`, "printer_unreachable"},
+		{`[Job 7] The printer is unreachable at this time.`, "printer_unreachable"},
+		{`[Job 7] The printer did not respond.`, "printer_unreachable"},
+		{`[Job 7] The printer may not exist or is unavailable at this time.`, "printer_unreachable"},
+		{`[Job 7] Unable to get printer status.`, "printer_unreachable"},
+		{`[Job 84] Unable to locate printer "office.local".`, "printer_unreachable"},
+		{`[Job 7] Office: Unable to connect to 10.0.0.9:631: Connection refused`, "connection_dropped"},
+		{`[Job 7] Unable to send data to printer.`, "connection_dropped"},
+		{`[Job 7] Unable to write print data: Broken pipe`, "connection_dropped"},
+		{`[Job 7] certificate verify failed`, "ssl_tls_error"},
+		{`[Job 7] The printer configuration is incorrect or the printer no longer exists.`, "device_uri_wrong"},
+		{`Office: Bad device URI "ipp://".`, "device_uri_wrong"},
+		{`[Job 7] There was an unrecoverable USB error.`, ""},
+		// The printer turning the job down.
+		{`[Job 7] Print job was not accepted.`, "printer_rejected"},
+		{`[Job 7] Printer cannot print supplied content.`, "printer_rejected"},
+		{`[Job 7] Printer cannot print with supplied options.`, "printer_rejected"},
+		{`[Job 7] Print job too large.`, "printer_rejected"},
+		{`[Job 7] Remote host did not accept data file (1).`, "printer_rejected"},
+		// How CUPS ends or holds a job.
+		{`[Job 12] Job stopped due to filter errors; please consult the error_log file for details.`, "filter_failed"},
+		{`[Job 12] Job stopped due to backend errors; please consult the error_log file for details.`, "backend_failed"},
+		{`[Job 3] Printer stopped due to backend errors; please consult the error_log file for details.`, "backend_failed"},
+		{`[Job 3] Job aborted due to backend errors; please consult the error_log file for details.`, "backend_failed"},
+		{`[Job 3] Job held indefinitely due to backend errors; please consult the error_log file for details.`, "backend_failed"},
+		{`[Job 3] Job aborted after 5 unsuccessful attempts.`, "retries_exhausted"},
+		{`[Job 3] Job held indefinitely - account information is required.`, "accounting_hold"},
+		{`[Job 3] Job held indefinitely - account has been closed.`, "accounting_hold"},
+		{`[Job 3] Job held indefinitely - account limit has been reached.`, "accounting_hold"},
+		{`[Job 3] Job held indefinitely - account authorization failed.`, "accounting_hold"},
+		{`[Job 3] Print job canceled at printer.`, "stopped_on_purpose"},
+		{`[Job 3] Job stopped due to printer being paused.`, "stopped_on_purpose"},
+		{`[Job 5] Hint: Try setting the LogLevel to "debug" to find out more.`, "debug_needed"},
+		// Drivers and documents.
+		{`[Job 9] Unable to start filter "rastertokpsl" - Bad CPU type in executable.`, "rosetta_bad_cpu"},
+		{`[Job 9] Unable to start filter "rastertofoo" - No such file or directory.`, "driver_missing"},
+		{`[Job 9] Unable to execute backend "usb": No such file or directory`, "driver_missing"},
+		{`[Job 9] Unsupported raster data.`, "filter_failed"},
+		{`[Job 9] Unable to convert file 0 to printable format.`, "unsupported_format"},
+		{`[Job 9] Aborting job because it cannot be printed.`, "unsupported_format"},
+		{`[Job 9] Unknown MIME type application/x-foo for file 1.`, "unsupported_format"},
+		{`[Job 9] No pages were found.`, "unsupported_format"},
+		{`Unable to open PPD file "/etc/cups/ppd/Office.ppd": No such file or directory`, "ppd_error"},
+		{`Office: PPD creation failed: Printer does not support required IPP attributes or document formats.`, "driverless_unsupported"},
+		{`The PPD file for printer Office contains no media options and is therefore invalid.`, ""},
+		// Requests from programs and people.
+		{`[Client 9] Returning IPP client-error-not-possible for CUPS-Add-Modify-Printer (ipp://localhost/printers/Office) from localhost.`, "request_not_possible"},
+		{`[Client 9] Returning IPP client-error-not-authorized for Create-Job (ipp://localhost/printers/Office) from 10.0.0.5.`, "auth_required"},
+		{`[Client 9] Returning HTTP Forbidden for POST (/admin/) from 10.0.0.5`, "auth_required"},
+		{`[Client 9] Request from "10.0.0.5" using invalid Host: field "mac.example.com:631".`, "invalid_host"},
+		{`Authentication failed for user "alex".`, "auth_required"},
+		{`Unknown username "alex".`, "auth_required"},
+		{`pam_authenticate() returned 7 (Authentication failure)`, "auth_required"},
+		// CUPS's own files.
+		{`Unknown directive Foo on line 12 of /etc/cups/cupsd.conf.`, "cupsd_conf_syntax_error"},
+		{`Unable to open /etc/cups/cupsd.conf - Permission denied`, "file_permission"},
+		{`Unable to open spool directory "/var/spool/cups": Permission denied`, "file_permission"},
+	}
+	covered := 0
+	for _, c := range cases {
+		got := ""
+		if d := ClassifyError(c.msg); d != nil {
+			got = d.Code
+			covered++
+		}
+		if got != c.code {
+			t.Errorf("%s\n  got %q, want %q", c.msg, got, c.code)
+		}
+	}
+	t.Logf("%d of %d common messages have a cause", covered, len(cases))
 }

@@ -30,7 +30,7 @@ type AccessoryOverride struct {
 	Option    string `json:"option"`
 	Value     string `json:"value"`
 	// PreviousValue is the value before the first manual change (the detected
-	// or driver default value). "Reset to detected values" restores it.
+	// or driver default value). "Undo manual settings" restores it.
 	PreviousValue string    `json:"previous_value"`
 	SetBy         string    `json:"set_by"`
 	SetAt         time.Time `json:"set_at"`
