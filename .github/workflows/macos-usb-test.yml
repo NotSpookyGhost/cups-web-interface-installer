@@ -2,7 +2,7 @@ name: macOS USB test installer
 on:
   push:
     branches: [main]
-    paths: [packaging/macos/Info.plist]
+    paths: [packaging/macos/Info.plist, .github/workflows/macos-usb-test.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +20,7 @@ jobs:
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
         with:
           go-version-file: go.mod
+          cache: false
       - name: Install Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:

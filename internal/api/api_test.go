@@ -1739,3 +1739,30 @@ func TestAddPrinterClashFoundByAdapterIsConflict(t *testing.T) {
 		t.Fatalf("got %d, want 409: %s", w.Code, w.Body.String())
 	}
 }
+
+
+func TestDesktopSessionRequiresLaunchToken(t *testing.T) {
+	srv, _ := setupTestServer()
+	srv.DisableLaunchAgent()
+	for _, tc := range []struct {
+		method, path string
+		signed       bool
+		want         int
+	}{
+		{"GET", "/api/v1/printers", false, http.StatusUnauthorized},
+		{"POST", "/api/v1/auth/session", false, http.StatusForbidden},
+		{"GET", "/api/v1/printers", true, http.StatusOK},
+		{"POST", "/api/v1/system/launchagent", true, http.StatusForbidden},
+	} {
+		req := newTestReq(srv, tc.method, tc.path, nil)
+		if !tc.signed {
+			req.Header.Del("X-CUPS-WebUI-Token")
+		}
+		req.Header.Set("X-Requested-With", "CUPS-WebUI")
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, req)
+		if w.Code != tc.want {
+			t.Errorf("%s %s signed=%t: got %d, want %d", tc.method, tc.path, tc.signed, w.Code, tc.want)
+		}
+	}
+}

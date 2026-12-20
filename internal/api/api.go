@@ -46,8 +46,10 @@ func NewServer(adapter cups.Adapter, staticFS fs.FS, sessionToken ...string) *Se
 }
 
 // DisableLaunchAgent is called before serving an on-demand desktop session.
+// That private session also requires its launch token, even for same-user peers.
 func (s *Server) DisableLaunchAgent() {
 	s.launchAgentDisabled = true
+	s.peerIsSameUser = nil
 }
 
 // Handler returns the HTTP handler with security middleware applied.
