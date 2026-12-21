@@ -242,7 +242,7 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
 
   // Status is shown as a dot and a word. Green means healthy; red means the queue needs attention.
   const getStateBadge = (state: string) => {
-    const healthy = 'bg-blue-600 dark:bg-blue-400';
+    const healthy = 'bg-brand-600 dark:bg-brand-400';
     const problem = 'bg-red-600 dark:bg-red-400';
     switch (state) {
       case 'idle':
@@ -503,8 +503,8 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                             disabled={actionLoading === printer.name}
                             className={`inline-flex items-center justify-center h-8 min-w-[4.5rem] px-3 rounded-md text-[13px] font-semibold transition-colors cursor-pointer ${
                               printer.state === 'stopped'
-                                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 hover:border-blue-600 dark:hover:border-blue-400'
-                                : 'text-blue-700 dark:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-700/60'
+                                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 hover:border-brand-600 dark:hover:border-brand-400'
+                                : 'text-brand-700 dark:text-brand-400 hover:bg-slate-100 dark:hover:bg-slate-700/60'
                             }`}
                             title={printer.state === 'stopped' ? 'Resume printer queue' : 'Pause printer queue'}
                           >
@@ -567,7 +567,7 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                                   }}
                                   className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/70 flex items-center space-x-2.5 transition cursor-pointer"
                                 >
-                                  <FileText className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                                  <FileText className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" aria-hidden="true" />
                                   <span>Print Test Page</span>
                                 </button>
 
@@ -640,7 +640,7 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                                   </button>
                                 ) : (
                                   <div className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-500 dark:text-slate-400 flex items-center space-x-2.5 cursor-default">
-                                    <CheckCircle2 className="w-3.5 h-3.5 text-blue-500" aria-hidden="true" />
+                                    <CheckCircle2 className="w-3.5 h-3.5 text-brand-600" aria-hidden="true" />
                                     <span>Current Default</span>
                                   </div>
                                 )}

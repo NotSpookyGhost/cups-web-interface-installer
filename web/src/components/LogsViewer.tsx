@@ -538,9 +538,9 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
               >
                 <span className="relative flex h-2 w-2" aria-hidden="true">
                   {autoRefresh && (
-                    <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 animate-ping" />
+                    <span className="absolute inline-flex h-full w-full rounded-full bg-brand-400 opacity-75 animate-ping" />
                   )}
-                  <span className={`relative inline-flex h-2 w-2 rounded-full ${autoRefresh ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                  <span className={`relative inline-flex h-2 w-2 rounded-full ${autoRefresh ? 'bg-brand-500' : 'bg-slate-400'}`} />
                 </span>
                 <span>{autoRefresh ? 'Live' : 'Paused'}</span>
               </button>
@@ -569,7 +569,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                       // index.css gives buttons the display font outside any layer, which
                       // beats utility classes; this link should read as part of the sentence.
                       style={{ fontFamily: 'inherit' }}
-                      className="text-xs leading-5 font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                      className="text-xs leading-5 font-medium text-brand-600 dark:text-brand-400 hover:underline cursor-pointer"
                     >
                       Change
                     </button>
@@ -714,7 +714,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                   type="button"
                   onClick={() => changeHidden([])}
                   style={{ fontFamily: 'inherit' }}
-                  className="font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                  className="font-medium text-brand-600 dark:text-brand-400 hover:underline cursor-pointer"
                 >
                   Show
                 </button>
@@ -740,14 +740,14 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
             className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors disabled:opacity-50 cursor-pointer"
           >
             {copyNote?.ok ? (
-              <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              <Check className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" aria-hidden="true" />
             ) : (
               !copyNote && <Copy className="h-3.5 w-3.5" aria-hidden="true" />
             )}
             {/* Always on the page, so screen readers announce what Copy did. */}
             <span
               aria-live="polite"
-              className={copyNote ? (copyNote.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400') : ''}
+              className={copyNote ? (copyNote.ok ? 'text-brand-600 dark:text-brand-400' : 'text-red-600 dark:text-red-400') : ''}
             >
               {copyNote ? copyNote.text : copying ? 'Copying…' : 'Copy lines'}
             </span>
@@ -776,7 +776,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                 />
               ) : !isFiltering && (levelFilter === 'error' || levelFilter === 'warn') ? (
                 <>
-                  <CheckCircle2 className="h-10 w-10 mx-auto text-emerald-500 mb-2" aria-hidden="true" />
+                  <CheckCircle2 className="h-10 w-10 mx-auto text-brand-500 mb-2" aria-hidden="true" />
                   <p className="font-semibold text-sm text-slate-800 dark:text-slate-200">
                     No {levelFilter === 'error' ? 'Errors' : 'Warnings'}
                   </p>
@@ -802,7 +802,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
               const isErrorDiag = entry.diagnostic?.severity === 'error';
 
               let badgeColor = 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300';
-              let icon = <Info className="h-3.5 w-3.5 text-blue-500 shrink-0" />;
+              let icon = <Info className="h-3.5 w-3.5 text-brand-600 shrink-0" />;
               if (entry.level === 'error') {
                 badgeColor = 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300';
                 icon = <XCircle className="h-3.5 w-3.5 text-red-500 shrink-0" />;
@@ -810,8 +810,8 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                 badgeColor = 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300';
                 icon = <AlertTriangle className="h-3.5 w-3.5 text-amber-500 shrink-0" />;
               } else if (entry.level === 'info') {
-                badgeColor = 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300';
-                icon = <Info className="h-3.5 w-3.5 text-blue-500 shrink-0" />;
+                badgeColor = 'bg-brand-100 text-brand-800 dark:bg-brand-950 dark:text-brand-300';
+                icon = <Info className="h-3.5 w-3.5 text-brand-600 shrink-0" />;
               } else if (entry.level === 'debug') {
                 badgeColor = 'bg-slate-100 text-slate-600 dark:bg-slate-700/70 dark:text-slate-400';
                 icon = <Info className="h-3.5 w-3.5 text-slate-400 shrink-0" />;
@@ -928,7 +928,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                           type="button"
                           onClick={() => narrowTo(entry.printer || '', '')}
                           title={`Show only the logs of printer ${entry.printer}`}
-                          className="text-xs px-2 py-0.5 rounded font-medium bg-blue-50 hover:bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:hover:bg-blue-900/80 dark:text-blue-300 border border-blue-200 dark:border-blue-800 shrink-0 cursor-pointer transition-colors"
+                          className="text-xs px-2 py-0.5 rounded font-medium bg-brand-50 hover:bg-brand-100 text-brand-700 dark:bg-brand-950/70 dark:hover:bg-brand-900/80 dark:text-brand-300 border border-brand-200 dark:border-brand-800 shrink-0 cursor-pointer transition-colors"
                         >
                           {entry.printer}
                         </button>
@@ -959,7 +959,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                           type="button"
                           onClick={() => toggleDetails(id)}
                           aria-expanded={detailsOpen}
-                          className="basis-full text-left font-sans text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                          className="basis-full text-left font-sans text-xs font-medium text-brand-600 dark:text-brand-400 hover:underline cursor-pointer"
                         >
                           {detailsOpen ? 'Hide details' : `See all ${count.toLocaleString()} lines ›`}
                         </button>
@@ -1088,7 +1088,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                                       >
                                         {copiedCmd === command ? (
                                           <>
-                                            <Check className="h-2.5 w-2.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                                            <Check className="h-2.5 w-2.5 text-brand-600 dark:text-brand-400" aria-hidden="true" />
                                             <span>Copied</span>
                                           </>
                                         ) : (
@@ -1174,7 +1174,7 @@ const NothingLogged: React.FC<{
               type="button"
               onClick={onOpenServerSettings}
               style={{ fontFamily: 'inherit' }}
-              className="font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+              className="font-medium text-brand-600 dark:text-brand-400 hover:underline cursor-pointer"
             >
               switch the log level to Debug
             </button>
@@ -1214,14 +1214,14 @@ const ScopeChip: React.FC<{ label: string; clearLabel: string; onClear: () => vo
   clearLabel,
   onClear,
 }) => (
-  <span className="inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-lg font-medium bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+  <span className="inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-lg font-medium bg-brand-50 text-brand-700 dark:bg-brand-950/70 dark:text-brand-300 border border-brand-200 dark:border-brand-800">
     {label}
     <button
       type="button"
       onClick={onClear}
       aria-label={clearLabel}
       title={clearLabel}
-      className="p-0.5 rounded hover:bg-blue-100 dark:hover:bg-blue-900/80 cursor-pointer"
+      className="p-0.5 rounded hover:bg-brand-100 dark:hover:bg-brand-900/80 cursor-pointer"
     >
       <X className="h-3 w-3" aria-hidden="true" />
     </button>

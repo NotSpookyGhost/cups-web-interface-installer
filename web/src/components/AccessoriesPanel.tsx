@@ -150,7 +150,7 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
   if (loading) {
     return (
       <div className="flex items-center justify-center py-10 text-xs text-slate-500 dark:text-slate-400 space-x-2">
-        <Loader2 className="w-4 h-4 animate-spin text-blue-600" aria-hidden="true" />
+        <Loader2 className="w-4 h-4 animate-spin text-brand-600" aria-hidden="true" />
         <span>Reading installable options from the queue's PPD...</span>
       </div>
     );
@@ -348,7 +348,7 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
           </div>
         )}
         {success && (
-          <div role="status" aria-live="polite" className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs flex items-start space-x-2">
+          <div role="status" aria-live="polite" className="p-3 rounded-xl bg-brand-50 dark:bg-brand-950/50 border border-brand-200 dark:border-brand-800 text-brand-700 dark:text-brand-300 text-xs flex items-start space-x-2">
             <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{success}</span>
           </div>
@@ -601,7 +601,7 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
                   type="button"
                   onClick={confirming === 'save' ? handleSave : handleReset}
                   disabled={confirming === 'save' ? !canConfirm : saving}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 cursor-pointer"
                 >
                   {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
                   <span>{confirming === 'save' ? 'Save to CUPS' : 'Undo'}</span>
@@ -611,7 +611,7 @@ export const AccessoriesPanel: React.FC<AccessoriesPanelProps> = ({ printerName,
                   type="button"
                   onClick={() => startConfirm('save')}
                   disabled={changes.length === 0 || saving}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 cursor-pointer"
                 >
                   <span>Review and save…</span>
                 </button>

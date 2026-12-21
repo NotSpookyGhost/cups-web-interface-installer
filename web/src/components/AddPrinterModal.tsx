@@ -251,7 +251,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
         {/* Sticky Header */}
         <div className="px-6 py-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md">
           <div className="flex items-center space-x-3">
-            <div className="p-2.5 bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 rounded-2xl">
+            <div className="p-2.5 bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400 rounded-2xl">
               <PrinterIcon className="w-6 h-6" aria-hidden="true" />
             </div>
             <div>
@@ -281,7 +281,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
           {createdPrinterName ? (
             <div className="py-6 space-y-6 animate-in fade-in duration-200">
               <div className="text-center space-y-3">
-                <div className="w-16 h-16 mx-auto bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 rounded-3xl flex items-center justify-center">
+                <div className="w-16 h-16 mx-auto bg-brand-100 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400 rounded-3xl flex items-center justify-center">
                   <CheckCircle2 className="w-9 h-9" aria-hidden="true" />
                 </div>
                 <h3 className="text-xl font-bold text-slate-900 dark:text-white">
@@ -293,14 +293,14 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
               </div>
 
               {/* Recommended Step Box */}
-              <div className="bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/80 rounded-2xl p-4 space-y-2.5">
+              <div className="bg-brand-50 dark:bg-brand-950/40 border border-brand-200 dark:border-brand-800/80 rounded-2xl p-4 space-y-2.5">
                 <div className="flex items-start space-x-3">
-                  <ShieldCheck className="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <ShieldCheck className="w-5 h-5 text-brand-600 dark:text-brand-400 shrink-0 mt-0.5" aria-hidden="true" />
                   <div>
-                    <h4 className="text-sm font-semibold text-blue-900 dark:text-blue-200">
+                    <h4 className="text-sm font-semibold text-brand-900 dark:text-brand-200">
                       Recommended Next Step
                     </h4>
-                    <p className="text-xs text-blue-800 dark:text-blue-300/90 mt-0.5 leading-relaxed">
+                    <p className="text-xs text-brand-800 dark:text-brand-300/90 mt-0.5 leading-relaxed">
                       Configure default finishing options now (such as <strong>Duplex</strong>, <strong>Paper Size</strong>, and <strong>Color Model</strong>) so they apply to all print jobs.
                     </p>
                   </div>
@@ -310,7 +310,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                   <button
                     type="button"
                     onClick={handleOpenConfigForCreated}
-                    className="flex-1 inline-flex items-center justify-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition cursor-pointer"
+                    className="flex-1 inline-flex items-center justify-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition cursor-pointer"
                   >
                     <Sliders className="w-4 h-4" aria-hidden="true" />
                     <span>Configure Default Options Now</span>
@@ -352,7 +352,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                     <Network className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>1. Connection Protocol</span>
                   </h3>
-                  <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center space-x-1">
+                  <span className="text-xs font-semibold text-brand-600 dark:text-brand-400 flex items-center space-x-1">
                     <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>AppSocket Recommended</span>
                   </span>
@@ -373,13 +373,13 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                     }}
                     className={`p-3 rounded-xl border text-left transition cursor-pointer relative ${
                       protocol === 'socket'
-                        ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100 ring-2 ring-blue-600/20'
+                        ? 'border-brand-600 bg-brand-50/70 dark:bg-brand-950/40 text-brand-900 dark:text-brand-100 ring-2 ring-brand-600/20'
                         : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 text-slate-700 dark:text-slate-300 hover:border-slate-300'
                     }`}
                   >
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-xs font-bold">AppSocket / JetDirect</span>
-                      <span className="px-1.5 py-0.2 rounded text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                      <span className="px-1.5 py-0.2 rounded text-xs font-bold bg-brand-100 text-brand-800 dark:bg-brand-950 dark:text-brand-300">
                         Default
                       </span>
                     </div>
@@ -398,7 +398,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                     }}
                     className={`p-3 rounded-xl border text-left transition cursor-pointer ${
                       protocol === 'ipp'
-                        ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100 ring-2 ring-blue-600/20'
+                        ? 'border-brand-600 bg-brand-50/70 dark:bg-brand-950/40 text-brand-900 dark:text-brand-100 ring-2 ring-brand-600/20'
                         : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 text-slate-700 dark:text-slate-300 hover:border-slate-300'
                     }`}
                   >
@@ -418,7 +418,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                     }}
                     className={`p-3 rounded-xl border text-left transition cursor-pointer ${
                       protocol === 'ipps'
-                        ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100 ring-2 ring-blue-600/20'
+                        ? 'border-brand-600 bg-brand-50/70 dark:bg-brand-950/40 text-brand-900 dark:text-brand-100 ring-2 ring-brand-600/20'
                         : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 text-slate-700 dark:text-slate-300 hover:border-slate-300'
                     }`}
                   >
@@ -438,7 +438,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                     }}
                     className={`p-3 rounded-xl border text-left transition cursor-pointer ${
                       protocol === 'lpd'
-                        ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100 ring-2 ring-blue-600/20'
+                        ? 'border-brand-600 bg-brand-50/70 dark:bg-brand-950/40 text-brand-900 dark:text-brand-100 ring-2 ring-brand-600/20'
                         : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 text-slate-700 dark:text-slate-300 hover:border-slate-300'
                     }`}
                   >
@@ -456,7 +456,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                     }}
                     className={`p-3 rounded-xl border text-left transition cursor-pointer ${
                       protocol === 'everywhere'
-                        ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100 ring-2 ring-blue-600/20'
+                        ? 'border-brand-600 bg-brand-50/70 dark:bg-brand-950/40 text-brand-900 dark:text-brand-100 ring-2 ring-brand-600/20'
                         : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 text-slate-700 dark:text-slate-300 hover:border-slate-300'
                     }`}
                   >
@@ -472,7 +472,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                     onClick={() => setProtocol('custom')}
                     className={`p-3 rounded-xl border text-left transition cursor-pointer ${
                       protocol === 'custom'
-                        ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100 ring-2 ring-blue-600/20'
+                        ? 'border-brand-600 bg-brand-50/70 dark:bg-brand-950/40 text-brand-900 dark:text-brand-100 ring-2 ring-brand-600/20'
                         : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 text-slate-700 dark:text-slate-300 hover:border-slate-300'
                     }`}
                   >
@@ -509,7 +509,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                         value={host}
                         onChange={(e) => setHost(e.target.value)}
                         placeholder="e.g. 192.168.1.150 or printer.corp.internal"
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600"
                         required
                       />
                     </div>
@@ -526,7 +526,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                         type="text"
                         value={port}
                         onChange={(e) => setPort(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-brand-600"
                       />
                     </div>
                   </div>
@@ -545,7 +545,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                       value={customURI}
                       onChange={(e) => setCustomURI(e.target.value)}
                       placeholder="e.g. socket://192.168.1.50:9100 or usb://HP/LaserJet"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 font-mono focus:outline-none focus:ring-2 focus:ring-brand-600"
                       required
                     />
                     <p id="add-printer-custom-uri-hint" className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -558,7 +558,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                 {/* Connection URI Preview */}
                 <div className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs">
                   <span className="text-slate-500 dark:text-slate-400 font-mono text-xs">Device URI:</span>
-                  <span className="font-mono font-semibold text-blue-600 dark:text-blue-400 truncate max-w-sm">
+                  <span className="font-mono font-semibold text-brand-600 dark:text-brand-400 truncate max-w-sm">
                     {computeURI() || '(enter host to preview)'}
                   </span>
                 </div>
@@ -586,17 +586,17 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                           setDescription(sanitized);
                         }
                       }}
-                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-3.5 h-3.5 cursor-pointer"
+                      className="rounded border-slate-300 text-brand-600 focus:ring-brand-600 w-3.5 h-3.5 cursor-pointer"
                     />
                     <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center space-x-1">
-                      <ShieldCheck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                      <ShieldCheck className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" aria-hidden="true" />
                       <span>Safe Queue Naming</span>
                     </span>
                   </label>
                 </div>
 
                 {safeNaming && (
-                  <div className="px-3.5 py-2 rounded-xl bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/40 text-xs text-blue-800 dark:text-blue-300 leading-relaxed">
+                  <div className="px-3.5 py-2 rounded-xl bg-brand-50/70 dark:bg-brand-950/40 border border-brand-200 dark:border-brand-900/40 text-xs text-brand-800 dark:text-brand-300 leading-relaxed">
                     Enforces alphanumeric characters (A–Z, 0–9) and matches description to name to prevent whitespace mismatches.
                   </div>
                 )}
@@ -616,7 +616,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                       value={name}
                       onChange={(e) => handleNameChange(e.target.value)}
                       placeholder={safeNaming ? 'e.g. OfficeLaserJetPro' : 'e.g. Office_LaserJet_Pro'}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 font-mono focus:outline-none focus:ring-2 focus:ring-brand-600"
                       required
                     />
                     <p id="add-printer-name-hint" className="text-xs text-slate-500 dark:text-slate-400 mt-1">
@@ -641,7 +641,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                       disabled={safeNaming}
                       onChange={(e) => setDescription(e.target.value)}
                       placeholder="e.g. HP Color LaserJet 2nd Floor"
-                      className={`w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                      className={`w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600 ${
                         safeNaming
                           ? 'bg-slate-100 dark:bg-slate-800/60 text-slate-500 cursor-not-allowed'
                           : 'bg-white dark:bg-slate-800'
@@ -682,7 +682,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                       value={location}
                       onChange={(e) => setLocation(e.target.value)}
                       placeholder="e.g. Building B - Level 2"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600"
                     />
                   </div>
 
@@ -693,7 +693,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                         type="checkbox"
                         checked={shared}
                         onChange={(e) => setShared(e.target.checked)}
-                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4 mt-0.5 cursor-pointer"
+                        className="rounded border-slate-300 text-brand-600 focus:ring-brand-600 w-4 h-4 mt-0.5 cursor-pointer"
                       />
                       <div>
                         <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
@@ -728,7 +728,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                       onClick={() => setDriverMode('catalog')}
                       className={`px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
                         driverMode === 'catalog'
-                          ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs'
+                          ? 'bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-400 shadow-xs'
                           : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                       }`}
                     >
@@ -741,7 +741,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                       onClick={() => setDriverMode('upload')}
                       className={`px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
                         driverMode === 'upload'
-                          ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs'
+                          ? 'bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-400 shadow-xs'
                           : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                       }`}
                     >
@@ -768,7 +768,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                         }}
                         placeholder="Search drivers by make, model, or file name..."
                         aria-label="Search drivers by make, model, or file name"
-                        className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600"
                       />
                     </div>
 
@@ -776,7 +776,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                     <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800">
                       {loadingDrivers ? (
                         <div className="p-4 text-center text-xs text-slate-500 dark:text-slate-400 flex items-center justify-center space-x-2">
-                          <Loader2 className="w-4 h-4 animate-spin text-blue-500" aria-hidden="true" />
+                          <Loader2 className="w-4 h-4 animate-spin text-brand-600" aria-hidden="true" />
                           <span>Searching drivers...</span>
                         </div>
                       ) : drivers.length === 0 ? (
@@ -794,7 +794,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                               onClick={() => setSelectedDriver(d)}
                               className={`w-full text-left p-2.5 flex items-center justify-between text-xs transition cursor-pointer ${
                                 isSelected
-                                  ? 'bg-blue-50/80 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100'
+                                  ? 'bg-brand-50/80 dark:bg-brand-950/40 text-brand-900 dark:text-brand-100'
                                   : 'hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-300'
                               }`}
                             >
@@ -830,7 +830,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                   <div className="space-y-3">
                     <label
                       htmlFor={fileInputId}
-                      className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500 rounded-2xl p-6 text-center flex flex-col items-center justify-center cursor-pointer transition bg-slate-50/50 dark:bg-slate-800/40"
+                      className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-600 rounded-2xl p-6 text-center flex flex-col items-center justify-center cursor-pointer transition bg-slate-50/50 dark:bg-slate-800/40"
                     >
                       <input
                         id={fileInputId}
@@ -839,7 +839,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                         onChange={handleFileChange}
                         className="sr-only"
                       />
-                      <Upload className="w-8 h-8 text-blue-600 dark:text-blue-400 mb-2" aria-hidden="true" />
+                      <Upload className="w-8 h-8 text-brand-600 dark:text-brand-400 mb-2" aria-hidden="true" />
                       <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                         {uploadedFile ? uploadedFile.name : 'Click to select custom PPD file (.ppd or .ppd.gz)'}
                       </p>
@@ -850,7 +850,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
 
                     {validatingPPD && (
                       <div className="p-3 text-center text-xs text-slate-500 dark:text-slate-400 flex items-center justify-center space-x-2">
-                        <Loader2 className="w-4 h-4 animate-spin text-blue-500" aria-hidden="true" />
+                        <Loader2 className="w-4 h-4 animate-spin text-brand-600" aria-hidden="true" />
                         <span>Checking the PPD…</span>
                       </div>
                     )}
@@ -860,14 +860,14 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                         role={ppdValidation.valid ? 'status' : 'alert'}
                         className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
                           ppdValidation.valid
-                            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                            ? 'bg-brand-50 dark:bg-brand-950/40 border-brand-200 dark:border-brand-800 text-brand-900 dark:text-brand-200'
                             : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200'
                         }`}
                       >
                         <div className="flex items-center space-x-2 font-semibold">
                           {ppdValidation.valid ? (
                             <>
-                              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                              <CheckCircle2 className="w-4 h-4 text-brand-600 dark:text-brand-400" aria-hidden="true" />
                               <span>Valid PPD: {ppdValidation.model}</span>
                             </>
                           ) : (
@@ -903,7 +903,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
                 <button
                   type="submit"
                   disabled={submitting || !name || !computeURI()}
-                  className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {submitting ? (
                     <>
