@@ -676,8 +676,9 @@ func TestGetSystemLogs(t *testing.T) {
 	}
 }
 
-// The counts must not depend on the level tab or the line limit: that was the
-// bug where "Issues Only" showed 100 errors and "All Levels" showed 1.
+// The level counts must not depend on the level filter or the line limit:
+// that was the bug where "Issues Only" showed 100 errors and "All Levels"
+// showed 1. The causes follow the level filter, as the list does.
 func TestSystemLogsSummaryIgnoresFilterAndLimit(t *testing.T) {
 	srv, _ := setupTestServer()
 	want := getLogs(t, srv, "lines=1000&level=all").Summary
@@ -692,11 +693,22 @@ func TestSystemLogsSummaryIgnoresFilterAndLimit(t *testing.T) {
 		"lines=50&level=info",
 		"lines=50&level=debug",
 	} {
-		got := getLogs(t, srv, q).Summary
-		if got.Errors != want.Errors || got.Warnings != want.Warnings || got.Info != want.Info ||
-			got.Total != want.Total || len(got.Categories) != len(want.Categories) {
-			t.Errorf("%s: summary %d errors/%d warnings/%d causes, want %d/%d/%d",
-				q, got.Errors, got.Warnings, len(got.Categories), want.Errors, want.Warnings, len(want.Categories))
+		res := getLogs(t, srv, q)
+		got := res.Summary
+		if got.Errors != want.Errors || got.Warnings != want.Warnings || got.Info != want.Info || got.Total != want.Total {
+			t.Errorf("%s: summary %d errors/%d warnings/%d info, want %d/%d/%d",
+				q, got.Errors, got.Warnings, got.Info, want.Errors, want.Warnings, want.Info)
+		}
+		// Every cause counts lines the list could show: none at another level.
+		causeLines := 0
+		for _, c := range got.Categories {
+			causeLines += c.Count
+		}
+		if causeLines > res.Matched {
+			t.Errorf("%s: causes count %d lines, but only %d match the level", q, causeLines, res.Matched)
+		}
+		if strings.Contains(q, "level=all") && len(got.Categories) != len(want.Categories) {
+			t.Errorf("%s: %d causes, want all %d", q, len(got.Categories), len(want.Categories))
 		}
 	}
 	if want.Hours != 24 {

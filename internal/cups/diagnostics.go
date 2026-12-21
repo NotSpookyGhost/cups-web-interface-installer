@@ -932,8 +932,10 @@ func filterAndLimit(entries []LogEntry, maxLines int, levelFilter string) []LogE
 
 // BuildLogsResponse keeps the entries at or after since (the last q.Hours
 // hours), and of q.Printer and q.Job when set, then:
-//   - counts errors, warnings and diagnostics over all of them, whatever the
-//     level filter or line limit, so every view of the logs page agrees;
+//   - counts errors, warnings and info over all of them, whatever the level
+//     filter or line limit, so every view of the logs page agrees;
+//   - counts the diagnosed causes of those that match the level, so the top
+//     causes describe the level shown, as the list and the chart do;
 //   - lists the newest q.Lines entries that match the level, search text and
 //     cause, so a search covers the whole period, not just what is listed.
 //
@@ -987,7 +989,10 @@ func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncate
 	}
 
 	summary.Total = len(inPeriod)
+	level := strings.ToLower(strings.TrimSpace(q.Level))
 	index := map[string]int{}
+	// Lines per CUPS level for each cause, by its index in Categories.
+	var levels []map[string]int
 	for _, e := range inPeriod {
 		switch e.Level {
 		case "error":
@@ -999,7 +1004,8 @@ func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncate
 		case "debug":
 			summary.Debug++
 		}
-		if e.Diagnostic == nil {
+		// The causes follow the level filter; the level counts above don't.
+		if e.Diagnostic == nil || !matchesLevel(e.Level, level) {
 			continue
 		}
 		i, ok := index[e.Diagnostic.Code]
@@ -1015,11 +1021,27 @@ func BuildLogsResponse(entries []LogEntry, q LogQuery, since time.Time, truncate
 				Title:    e.Diagnostic.Title,
 				Severity: sev,
 			})
+			levels = append(levels, map[string]int{})
 		}
 		summary.Categories[i].Count++
+		levels[i][levelGroup(e.Level)]++
 	}
+	for i := range summary.Categories {
+		summary.Categories[i].Level = mainLevel(levels[i])
+	}
+	// Most frequent first, so the page's top causes are the top ones; on a tie
+	// errors come before warnings, then by name, so the order never jumps.
+	sort.SliceStable(summary.Categories, func(a, b int) bool {
+		ca, cb := summary.Categories[a], summary.Categories[b]
+		if ca.Count != cb.Count {
+			return ca.Count > cb.Count
+		}
+		if ra, rb := levelRank(ca.Level), levelRank(cb.Level); ra != rb {
+			return ra < rb
+		}
+		return ca.Title < cb.Title
+	})
 
-	level := strings.ToLower(strings.TrimSpace(q.Level))
 	search := strings.ToLower(strings.TrimSpace(q.Search))
 	var matched []LogEntry
 	var matchedAt []int // where each matched entry is in entries
@@ -1107,6 +1129,45 @@ func entryContains(e LogEntry, lowered string) bool {
 		}
 	}
 	return false
+}
+
+// levelGroup puts a CUPS level in one of the groups the page counts: "error",
+// "warn", "info" or "other" (debug and anything else).
+func levelGroup(level string) string {
+	switch level {
+	case "error":
+		return "error"
+	case "warn", "warning":
+		return "warn"
+	case "info":
+		return "info"
+	}
+	return "other"
+}
+
+// levelOrder lists the level groups from most to least severe.
+var levelOrder = []string{"error", "warn", "info", "other"}
+
+// levelRank is a level group's place in levelOrder: 0 is the most severe.
+func levelRank(group string) int {
+	for i, g := range levelOrder {
+		if g == group {
+			return i
+		}
+	}
+	return len(levelOrder)
+}
+
+// mainLevel is the level group holding most of a cause's lines; on a tie, the
+// more severe one.
+func mainLevel(counts map[string]int) string {
+	best := levelOrder[len(levelOrder)-1]
+	for _, g := range levelOrder {
+		if counts[g] > counts[best] || (counts[g] == counts[best] && levelRank(g) < levelRank(best)) {
+			best = g
+		}
+	}
+	return best
 }
 
 func matchesLevel(entryLevel, filter string) bool {
