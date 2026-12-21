@@ -128,6 +128,8 @@ Subcommands:
 
 If you would like to build or modify the project yourself:
 
+Before changing the interface, read [DESIGN.md](DESIGN.md): the wording, layout and colour rules the pages follow.
+
 ### Prerequisites
 - [Go](https://go.dev/) (1.26+)
 - [Node.js](https://nodejs.org/) (20+) and `npm`
