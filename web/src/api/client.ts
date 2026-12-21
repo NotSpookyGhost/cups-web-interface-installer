@@ -321,7 +321,7 @@ export const api = {
   async duplicatePrinter(
     name: string,
     newName: string,
-    changes: { uri?: string; description?: string } = {},
+    changes: { uri?: string; description?: string; location?: string; shared?: boolean } = {},
   ): Promise<{ status: string; message: string; name: string; warnings: string[] }> {
     const res = await apiFetch(`${API_BASE}/printers/${encodeURIComponent(name)}/duplicate`, {
       method: 'POST',

@@ -1565,6 +1565,25 @@ func TestDuplicatePrinter(t *testing.T) {
 		t.Errorf("source description changed: %+v", p)
 	}
 
+	// 2c. Duplicate with its own location and sharing; left out, they follow the source
+	w = do("POST", "/api/v1/printers/"+source+"/duplicate", `{"new_name":"Office_Level3","location":"  Building B, level 3  ","shared":`+fmt.Sprint(!before.IsShared)+`}`)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("expected 201 with a location, got %d: %s", w.Code, w.Body.String())
+	}
+	if p := get("Office_Level3"); p.Location != "Building B, level 3" || p.IsShared == before.IsShared || p.Info != before.Info {
+		t.Errorf("copy with its own location and sharing: %+v", p)
+	}
+	if p := get(source); p.Location != before.Location || p.IsShared != before.IsShared {
+		t.Errorf("source location or sharing changed: %+v", p)
+	}
+	w = do("POST", "/api/v1/printers/"+source+"/duplicate", `{"new_name":"Office_NoLocation","location":""}`)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("expected 201 with an empty location, got %d: %s", w.Code, w.Body.String())
+	}
+	if p := get("Office_NoLocation"); p.Location != "" || p.IsShared != before.IsShared {
+		t.Errorf("copy with an empty location: %+v", p)
+	}
+
 	// 3. Refusals
 	for _, c := range []struct {
 		desc, target, body string
@@ -1582,6 +1601,8 @@ func TestDuplicatePrinter(t *testing.T) {
 		{"bad body", source, `not json`, http.StatusBadRequest},
 		{"description with a line break", source, `{"new_name":"Office_Bad","description":"two\nlines"}`, http.StatusBadRequest},
 		{"description too long", source, `{"new_name":"Office_Bad","description":"` + strings.Repeat("x", 128) + `"}`, http.StatusBadRequest},
+		{"location with a line break", source, `{"new_name":"Office_Bad","location":"two\nlines"}`, http.StatusBadRequest},
+		{"location too long", source, `{"new_name":"Office_Bad","location":"` + strings.Repeat("x", 128) + `"}`, http.StatusBadRequest},
 	} {
 		if w := do("POST", "/api/v1/printers/"+c.target+"/duplicate", c.body); w.Code != c.want {
 			t.Errorf("%s: expected %d, got %d: %s", c.desc, c.want, w.Code, w.Body.String())

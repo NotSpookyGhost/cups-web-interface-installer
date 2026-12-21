@@ -78,7 +78,7 @@ The **Hardware Accessories** tab lists the queue's installable options, installe
 
 CUPS can't rename a queue. To get the same result, duplicate the queue under the new name, check the copy, then delete the original.
 
-The dialog fills in the original's address. Leave it to make a second queue for the same printer, or change it to point the copy at a different printer. The driver and options still come from the original, so the other printer should be the same model.
+The dialog fills in the original's address, split into address, protocol and port when it can be. Leave it to make a second queue for the same printer, or change it to point the copy at a different printer. An address left alone is copied exactly as CUPS has it. The driver and options still come from the original, so the other printer should be the same model. The copy's location and network sharing start as the original's and can be changed in the dialog.
 
 | Copied | Not copied |
 |---|---|
@@ -89,7 +89,8 @@ The dialog fills in the original's address. Leave it to make a second queue for 
 
 - CUPS doesn't reveal a username or password saved in a queue's address, so the app can't copy one or tell that it is there. If the original has one, type the full address in the dialog.
 - The copy's driver file is compared with the original's, byte for byte. If they differ, the copy is removed and an error is shown. Every other setting CUPS reports is compared as well, and any that differ are listed so you can check them on the copy.
-- A queue name can't contain spaces, but the description can, and the description is what people see when they print. The dialog fills in the original's description; change it there so the two queues can be told apart. **Edit Details...** opens the copy's details after it is created.
+- A queue name can't contain spaces, but the description can, and the description is what people see when they print. The dialog starts the copy's description as the original's followed by "copy", and builds the queue name from it; change it so the two queues can be told apart. **Check default options** opens the copy's default options after it is created.
+- CUPS lets several queues show the same description. Add print queue and Duplicate say so when the name you type is already shown by another queue, but don't stop you.
 - CUPS ignores upper and lower case in queue names: `Office` and `office` are the same queue, so a name that differs only by case is refused.
 - Classes can't be duplicated.
 

@@ -52,3 +52,42 @@ export function queueNameProblem(name: string): string | null {
   }
   return null;
 }
+
+/**
+ * The queue name suggested for a name shown to users: its ASCII letters and
+ * digits only, so it works everywhere a queue name is typed or matched. Empty
+ * when the name has none, such as one written in a non-Latin script.
+ */
+export function deriveQueueName(shownName: string): string {
+  return truncateQueueName(shownName.replace(/[^a-zA-Z0-9]/g, ''));
+}
+
+/**
+ * Returns base, or base followed by 2, 3… until no queue has the name. CUPS
+ * ignores upper and lower case when it compares queue names.
+ */
+export function uniqueQueueName(base: string, existing: string[]): string {
+  const taken = new Set(existing.map((n) => n.toLowerCase()));
+  if (!taken.has(base.toLowerCase())) return base;
+  // Leave room for the number: CUPS limits the name in bytes of UTF-8.
+  const stem = truncateQueueName(base, MAX_QUEUE_NAME_BYTES - 4);
+  for (let i = 2; i < 1000; i++) {
+    const candidate = `${stem}${i}`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
+  return base;
+}
+
+/**
+ * The queues that print dialogs would show under the same name. CUPS lets
+ * any number of queues share a shown name (a queue without one shows its
+ * queue name), so this can find several, or none.
+ */
+export function queuesShowingName(
+  shownName: string,
+  queues: { name: string; info: string }[],
+): { name: string; info: string }[] {
+  const wanted = shownName.trim().toLowerCase();
+  if (!wanted) return [];
+  return queues.filter((q) => (q.info.trim() || q.name).toLowerCase() === wanted);
+}
