@@ -586,6 +586,7 @@ export function App() {
         {/* Phase 4: Add Printer Modal (Right-side slide drawer with Safe Naming) */}
         <AddPrinterModal
           isOpen={isAddPrinterOpen}
+          existingPrinters={printers}
           onClose={() => setIsAddPrinterOpen(false)}
           onSuccess={(newName) => {
             showToast(`Print queue "${newName}" created successfully!`);
@@ -624,7 +625,7 @@ export function App() {
             key={duplicateSession}
             isOpen={isDuplicateOpen}
             printer={duplicateModalPrinter}
-            existingNames={printers.map((p) => p.name)}
+            existingPrinters={printers}
             onClose={() => setIsDuplicateOpen(false)}
             onDuplicated={(newName) => {
               showToast(`Queue duplicated as "${newName}"`);
@@ -632,7 +633,7 @@ export function App() {
             }}
             onEditCopy={(copy) => {
               setConfigModalPrinter(copy);
-              setConfigModalTab('details');
+              setConfigModalTab('preferences');
               setIsConfigModalOpen(true);
             }}
           />

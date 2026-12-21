@@ -1,50 +1,60 @@
-import React, { useState, useEffect, useId } from 'react';
-import {
-  X,
-  Printer as PrinterIcon,
-  CheckCircle2,
-  AlertTriangle,
-  AlertCircle,
-  Upload,
-  Search,
-  FileText,
-  Sliders,
-  ShieldCheck,
-  Loader2,
-  Network,
-  ArrowRight,
-} from 'lucide-react';
+import React, { useState, useEffect, useId, useRef } from 'react';
+import { X, Check, CheckCircle2, AlertTriangle, AlertCircle, Upload, Search, Loader2 } from 'lucide-react';
 import type { Printer, DriverInfo, PPDValidationResult, AddPrinterParams } from '../types/cups';
 import { api } from '../api/client';
 import { DialogShell } from './DialogShell';
-import { queueNameProblem, sanitizeQueueName } from '../utils/queueName';
+import { Select } from './Select';
+import { PROTOCOLS, USES_PORT, buildDeviceURI, type ProtocolType } from '../utils/deviceUri';
+import {
+  inputClass,
+  labelClass,
+  hintClass,
+  titleClass,
+  headingClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+  linkButtonClass,
+  drawerPanelClass,
+  drawerHeaderClass,
+  drawerFooterClass,
+  closeButtonClass,
+  noAutofill,
+} from './queueFormStyles';
+import { deriveQueueName, queueNameProblem, queuesShowingName, sanitizeQueueName, uniqueQueueName } from '../utils/queueName';
+import { SameNameWarning } from './SameNameWarning';
 
 interface AddPrinterModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: (printerName: string) => void;
   onConfigureCreated: (printer: Printer) => void;
+  /** The queues that exist now, to keep the new queue name free and spot a shared shown name. */
+  existingPrinters: Printer[];
 }
 
-type ProtocolType = 'socket' | 'ipp' | 'ipps' | 'lpd' | 'everywhere' | 'custom';
+/** The driver name CUPS uses for a driverless (IPP Everywhere) queue. */
+const DRIVERLESS = 'everywhere';
 
 export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
   onConfigureCreated,
+  existingPrinters,
 }) => {
-  // Protocol State - AppSocket/HP JetDirect is standard default
+  // Connection. AppSocket is the default: it suits almost every network printer.
   const [protocol, setProtocol] = useState<ProtocolType>('socket');
   const [host, setHost] = useState('');
   const [port, setPort] = useState('9100');
   const [queuePath, setQueuePath] = useState('ipp/print');
   const [customURI, setCustomURI] = useState('');
 
-  // Queue Details State - Safe naming enabled by default
-  const [safeNaming, setSafeNaming] = useState(true);
-  const [name, setName] = useState('');
+  // Queue details. The admin types the name users see (CUPS calls it the
+  // description); the queue name is built from it until they edit it.
   const [description, setDescription] = useState('');
+  const [name, setName] = useState('');
+  const [queueNameEdited, setQueueNameEdited] = useState(false);
+  const [editingQueueName, setEditingQueueName] = useState(false);
   const [location, setLocation] = useState('');
   const [shared, setShared] = useState(false); // Default to unshared
 
@@ -64,7 +74,13 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createdPrinterName, setCreatedPrinterName] = useState<string | null>(null);
+  const [createdDriverLabel, setCreatedDriverLabel] = useState('');
+  const [createdSharesName, setCreatedSharesName] = useState(false);
 
+  const composingRef = useRef(false);
+  // Each driver search is numbered so a slow answer to an older search can't
+  // replace the list for what was typed since.
+  const driverSearchRef = useRef(0);
   const fileInputId = useId();
   const titleId = useId();
 
@@ -76,9 +92,10 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
       setPort('9100');
       setQueuePath('ipp/print');
       setCustomURI('');
-      setSafeNaming(true);
-      setName('');
       setDescription('');
+      setName('');
+      setQueueNameEdited(false);
+      setEditingQueueName(false);
       setLocation('');
       setShared(false);
       setDriverMode('catalog');
@@ -87,61 +104,56 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
       setPpdValidation(null);
       setError(null);
       setCreatedPrinterName(null);
+      setCreatedDriverLabel('');
+      setCreatedSharesName(false);
+      setDriverSearch('');
       loadDrivers('');
     }
   }, [isOpen]);
 
   // Load driver catalog
   const loadDrivers = async (search: string) => {
+    const request = ++driverSearchRef.current;
     setLoadingDrivers(true);
     try {
       const data = await api.getDrivers(search);
-      setDrivers(data);
-      if (!selectedDriver && data.length > 0) {
-        const preferred = data.find((d) => d.name.includes('laserjet') || d.name.includes('generic')) || data[0];
-        setSelectedDriver(preferred);
-      }
+      // Nothing is picked for the admin: a guessed driver is rarely the right one.
+      if (request === driverSearchRef.current) setDrivers(data);
     } catch (err) {
       console.error('Failed to load drivers:', err);
     } finally {
-      setLoadingDrivers(false);
+      if (request === driverSearchRef.current) setLoadingDrivers(false);
     }
   };
 
-  // Sync description to name when in Safe Naming mode
-  const handleNameChange = (val: string) => {
-    if (safeNaming) {
-      // Strictly alphanumeric characters
-      const sanitized = val.replace(/[^a-zA-Z0-9]/g, '');
-      setName(sanitized);
-      setDescription(sanitized);
-    } else {
-      // Standard CUPS queue name restrictions: no space, no / \ ' " ? #
-      setName(sanitizeQueueName(val));
+  // Escape, the backdrop and Cancel must not dismiss the drawer while the
+  // queue is being created: the result or an error would never be shown.
+  const closeUnlessBusy = () => {
+    if (!submitting) onClose();
+  };
+
+  // The queue name follows the shown name until the admin edits it.
+  const handleDescriptionChange = (val: string) => {
+    setDescription(val);
+    if (!queueNameEdited) {
+      const derived = deriveQueueName(val);
+      setName(derived ? uniqueQueueName(derived, existingPrinters.map((p) => p.name)) : '');
     }
   };
 
-  // Compute final URI
-  const computeURI = (): string => {
-    const cleanHost = host.trim();
-    if (!cleanHost && protocol !== 'custom' && protocol !== 'everywhere') {
-      return '';
-    }
-    switch (protocol) {
-      case 'socket':
-        return `socket://${cleanHost}:${port || '9100'}`;
-      case 'ipp':
-        return `ipp://${cleanHost}:${port || '631'}/${queuePath.replace(/^\//, '')}`;
-      case 'ipps':
-        return `ipps://${cleanHost}:${port || '443'}/${queuePath.replace(/^\//, '')}`;
-      case 'lpd':
-        return `lpd://${cleanHost}/${queuePath.replace(/^\//, '') || 'raw'}`;
-      case 'everywhere':
-        return cleanHost ? `ipp://${cleanHost}/ipp/print` : 'ipp://printer.local/ipp/print';
-      case 'custom':
-        return customURI.trim();
-    }
+  const handleQueueNameChange = (val: string) => {
+    setName(sanitizeQueueName(val));
+    setQueueNameEdited(true);
   };
+
+  const selectProtocol = (id: ProtocolType) => {
+    const p = PROTOCOLS.find((x) => x.id === id);
+    setProtocol(id);
+    if (p?.port) setPort(p.port);
+    if (p?.path) setQueuePath(p.path);
+  };
+
+  const computeURI = (): string => buildDeviceURI({ protocol, host, port, path: queuePath, customURI });
 
   // Handle custom PPD file selection
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -168,30 +180,31 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
     e.preventDefault();
     setError(null);
 
-    const finalName = name.trim();
-    if (!finalName) {
-      setError('Queue name is required.');
+    if (!description.trim()) {
+      setError('Enter a name.');
       return;
     }
+    const finalName = name.trim();
     const nameProblem = queueNameProblem(finalName);
     if (nameProblem) {
       setError(nameProblem);
-      return;
-    }
-
-    if (safeNaming && !/^[a-zA-Z0-9]+$/.test(finalName)) {
-      setError('With Safe Naming enabled, Queue Name must contain ONLY alphanumeric characters (A-Z, 0-9).');
+      setEditingQueueName(true);
       return;
     }
 
     const finalURI = computeURI();
     if (!finalURI) {
-      setError('Please provide a valid printer IP or hostname to construct the connection URI.');
+      setError(protocol === 'custom' ? 'Enter a device URI.' : 'Enter the printer\'s address.');
       return;
     }
 
-    if (driverMode === 'upload' && (!ppdValidation || !ppdValidation.valid)) {
+    const driverless = protocol === 'everywhere';
+    if (!driverless && driverMode === 'upload' && (!ppdValidation || !ppdValidation.valid)) {
       setError('Upload a PPD file that passes the check.');
+      return;
+    }
+    if (!driverless && driverMode === 'catalog' && !selectedDriver) {
+      setError('Choose a driver.');
       return;
     }
 
@@ -199,15 +212,19 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
     try {
       const params: AddPrinterParams = {
         name: finalName,
-        description: safeNaming ? finalName : (description.trim() || finalName),
+        description: description.trim() || finalName,
         uri: finalURI,
         location: location.trim(),
         shared: shared,
-        model: driverMode === 'catalog' && selectedDriver ? selectedDriver.name : undefined,
-        make: driverMode === 'catalog' && selectedDriver ? selectedDriver.make : undefined,
+        model: driverless ? DRIVERLESS : driverMode === 'catalog' && selectedDriver ? selectedDriver.name : undefined,
+        make: !driverless && driverMode === 'catalog' && selectedDriver ? selectedDriver.make : undefined,
       };
 
-      await api.addPrinter(params, driverMode === 'upload' && uploadedFile ? uploadedFile : undefined);
+      await api.addPrinter(params, !driverless && driverMode === 'upload' && uploadedFile ? uploadedFile : undefined);
+      setCreatedDriverLabel(
+        driverless ? 'Driverless (from the printer)' : driverMode === 'upload' ? uploadedFile?.name ?? '' : selectedDriver?.model ?? '',
+      );
+      setCreatedSharesName(queuesShowingName(description, existingPrinters).length > 0);
       setCreatedPrinterName(finalName);
       onSuccess(finalName);
     } catch (err) {
@@ -223,7 +240,7 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
     const dummyPrinter: Printer = {
       name: createdPrinterName,
       uri: computeURI(),
-      info: safeNaming ? createdPrinterName : description || createdPrinterName,
+      info: description.trim() || createdPrinterName,
       location: location,
       state: 'idle',
       state_message: 'Ready to print',
@@ -237,36 +254,38 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
     onConfigureCreated(dummyPrinter);
   };
 
+  const driverless = protocol === 'everywhere';
+  const usesPort = USES_PORT.includes(protocol);
+  const protocolHint = PROTOCOLS.find((p) => p.id === protocol)?.hint;
+  const uri = computeURI();
+  // Driverless is chosen with the protocol, so it isn't offered again as a driver.
+  const listedDrivers = drivers.filter((d) => d.name !== DRIVERLESS);
+  // A shown name with no letters A-Z or digits gives no queue name, so the
+  // field to type one opens by itself.
+  const needsQueueName = description.trim() !== '' && name === '';
+  const showQueueNameField = editingQueueName || needsQueueName;
+  const sameName = queuesShowingName(description, existingPrinters);
+  const hasDriver = driverless || (driverMode === 'catalog' ? selectedDriver !== null : ppdValidation?.valid === true);
+
   return (
     <DialogShell
       open={isOpen}
-      onClose={onClose}
+      onClose={closeUnlessBusy}
       variant="drawer"
       labelledBy={titleId}
       layerClassName="overflow-hidden"
       backdropClassName="bg-slate-900/60 backdrop-blur-xs"
-      panelClassName="fixed inset-y-0 right-0 max-w-2xl w-full bg-white dark:bg-slate-900 shadow-2xl flex flex-col border-l border-slate-200 dark:border-slate-800"
+      panelClassName={drawerPanelClass}
     >
-        
-        {/* Sticky Header */}
-        <div className="px-6 py-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md">
-          <div className="flex items-center space-x-3">
-            <div className="p-2.5 bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400 rounded-2xl">
-              <PrinterIcon className="w-6 h-6" aria-hidden="true" />
-            </div>
-            <div>
-              <h2 id={titleId} className="text-lg font-bold text-slate-900 dark:text-white leading-tight">
-                Add New Print Queue
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Configure network connectivity, queue naming, and driver / PPD
-              </p>
-            </div>
-          </div>
+        <div className={drawerHeaderClass}>
+          <h2 id={titleId} className={titleClass}>
+            Add print queue
+          </h2>
           <button
             type="button"
-            onClick={onClose}
-            className="p-2 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+            onClick={closeUnlessBusy}
+            disabled={submitting}
+            className={closeButtonClass}
             title="Close"
             aria-label="Close dialog"
           >
@@ -274,654 +293,444 @@ export const AddPrinterModal: React.FC<AddPrinterModalProps> = ({
           </button>
         </div>
 
-        {/* Modal Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
-          
-          {/* Post-Creation Immediate Prompt View */}
-          {createdPrinterName ? (
-            <div className="py-6 space-y-6 animate-in fade-in duration-200">
-              <div className="text-center space-y-3">
-                <div className="w-16 h-16 mx-auto bg-brand-100 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400 rounded-3xl flex items-center justify-center">
-                  <CheckCircle2 className="w-9 h-9" aria-hidden="true" />
+        {createdPrinterName ? (
+          <>
+            <div className="flex-1 overflow-y-auto p-6 space-y-5">
+              <div role="status" className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-5 h-5 text-brand-600 dark:text-brand-400 shrink-0" aria-hidden="true" />
+                <div>
+                  <h3 className={headingClass}>{description.trim() || createdPrinterName} is ready</h3>
+                  <p className={`${hintClass} mt-0.5`}>The queue is set up in CUPS and accepting jobs.</p>
                 </div>
-                <h3 className="text-xl font-bold text-slate-900 dark:text-white">
-                  Queue "{createdPrinterName}" Created!
-                </h3>
-                <p className="text-sm text-slate-600 dark:text-slate-300 max-w-md mx-auto">
-                  The print queue is now registered in the CUPS subsystem and accepting jobs.
+              </div>
+              <dl className="grid grid-cols-[7rem_1fr] gap-y-1.5 pl-7.5 text-[13px]">
+                <dt className="text-slate-500 dark:text-slate-400">Queue name</dt>
+                <dd className="font-mono text-xs text-slate-700 dark:text-slate-200 self-center">{createdPrinterName}</dd>
+                <dt className="text-slate-500 dark:text-slate-400">Device URI</dt>
+                <dd className="font-mono text-xs text-slate-700 dark:text-slate-200 self-center break-all">{uri}</dd>
+                <dt className="text-slate-500 dark:text-slate-400">Driver</dt>
+                <dd className="text-slate-900 dark:text-white">{createdDriverLabel}</dd>
+                {location.trim() && (
+                  <>
+                    <dt className="text-slate-500 dark:text-slate-400">Location</dt>
+                    <dd className="text-slate-900 dark:text-white">{location.trim()}</dd>
+                  </>
+                )}
+              </dl>
+              {createdSharesName && (
+                <p className={hintClass}>
+                  Another queue shows the same name, so they look alike in print dialogs until you change one.
+                </p>
+              )}
+              <div className="border-t border-slate-100 dark:border-slate-800 pt-5">
+                <h3 className={headingClass}>Next: default options</h3>
+                <p className={`${hintClass} mt-1`}>
+                  Set two-sided printing, paper size and colour now, so every job starts from them and Print Deploy copies them.
                 </p>
               </div>
-
-              {/* Recommended Step Box */}
-              <div className="bg-brand-50 dark:bg-brand-950/40 border border-brand-200 dark:border-brand-800/80 rounded-2xl p-4 space-y-2.5">
-                <div className="flex items-start space-x-3">
-                  <ShieldCheck className="w-5 h-5 text-brand-600 dark:text-brand-400 shrink-0 mt-0.5" aria-hidden="true" />
-                  <div>
-                    <h4 className="text-sm font-semibold text-brand-900 dark:text-brand-200">
-                      Recommended Next Step
-                    </h4>
-                    <p className="text-xs text-brand-800 dark:text-brand-300/90 mt-0.5 leading-relaxed">
-                      Configure default finishing options now (such as <strong>Duplex</strong>, <strong>Paper Size</strong>, and <strong>Color Model</strong>) so they apply to all print jobs.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="pt-2 flex flex-col sm:flex-row gap-2">
-                  <button
-                    type="button"
-                    onClick={handleOpenConfigForCreated}
-                    className="flex-1 inline-flex items-center justify-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition cursor-pointer"
-                  >
-                    <Sliders className="w-4 h-4" aria-hidden="true" />
-                    <span>Configure Default Options Now</span>
-                    <ArrowRight className="w-4 h-4 ml-1" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-750 transition cursor-pointer"
-                  >
-                    Done / Close
-                  </button>
-                </div>
-              </div>
             </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-6">
-              
-              {/* Error banner */}
+            <div className={drawerFooterClass}>
+              <button type="button" onClick={onClose} className={secondaryButtonClass}>
+                Done
+              </button>
+              <button type="button" onClick={handleOpenConfigForCreated} className={primaryButtonClass}>
+                Set default options
+              </button>
+            </div>
+          </>
+        ) : (
+          <form onSubmit={handleSubmit} autoComplete="off" className="flex-1 min-h-0 flex flex-col">
+            <div className="flex-1 overflow-y-auto p-6 space-y-7">
               {error && (
                 <div
                   role="alert"
-                  className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/60 flex items-start space-x-3"
+                  className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/60 flex items-start gap-2.5"
                 >
-                  <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
-                  <p className="text-xs text-rose-800 dark:text-rose-300 font-medium leading-relaxed">
-                    {error}
-                  </p>
+                  <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <p className="text-[13px] text-rose-800 dark:text-rose-300 leading-snug">{error}</p>
                 </div>
               )}
 
-              {/* SECTION 1: Connection Protocol */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3
-                    id="add-printer-protocol-heading"
-                    className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center space-x-1.5"
-                  >
-                    <Network className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>1. Connection Protocol</span>
-                  </h3>
-                  <span className="text-xs font-semibold text-brand-600 dark:text-brand-400 flex items-center space-x-1">
-                    <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>AppSocket Recommended</span>
-                  </span>
+              {/* Print queue: what people see */}
+              <section className="space-y-2.5" aria-labelledby="add-printer-queue-heading">
+                <h3 id="add-printer-queue-heading" className={headingClass}>Print queue</h3>
+                <div>
+                  <label htmlFor="add-printer-description" className={labelClass}>
+                    Name users see
+                  </label>
+                  <input
+                    id="add-printer-description"
+                    {...noAutofill}
+                    aria-describedby={`add-printer-description-hint${sameName.length ? ' add-printer-same-name' : ''}`}
+                    type="text"
+                    value={description}
+                    onChange={(e) => handleDescriptionChange(e.target.value)}
+                    className={inputClass}
+                    autoFocus
+                    required
+                  />
+                  <p id="add-printer-description-hint" className={`${hintClass} mt-1`}>
+                    Shown in the print dialog, such as Office LaserJet 2. Spaces and any language are fine.
+                  </p>
+                  <SameNameWarning id="add-printer-same-name" matches={sameName} />
                 </div>
 
-                {/* Protocol Tabs */}
-                <div
-                  role="group"
-                  aria-labelledby="add-printer-protocol-heading"
-                  className="grid grid-cols-2 sm:grid-cols-3 gap-2"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={protocol === 'socket'}
-                    onClick={() => {
-                      setProtocol('socket');
-                      setPort('9100');
-                    }}
-                    className={`p-3 rounded-xl border text-left transition cursor-pointer relative ${
-                      protocol === 'socket'
-                        ? 'border-brand-600 bg-brand-50/70 dark:bg-brand-950/40 text-brand-900 dark:text-brand-100 ring-2 ring-brand-600/20'
-                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 text-slate-700 dark:text-slate-300 hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-bold">AppSocket / JetDirect</span>
-                      <span className="px-1.5 py-0.2 rounded text-xs font-bold bg-brand-100 text-brand-800 dark:bg-brand-950 dark:text-brand-300">
-                        Default
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-tight">
-                      socket:// (Port 9100). Recommended standard protocol.
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    aria-pressed={protocol === 'ipp'}
-                    onClick={() => {
-                      setProtocol('ipp');
-                      setPort('631');
-                      setQueuePath('ipp/print');
-                    }}
-                    className={`p-3 rounded-xl border text-left transition cursor-pointer ${
-                      protocol === 'ipp'
-                        ? 'border-brand-600 bg-brand-50/70 dark:bg-brand-950/40 text-brand-900 dark:text-brand-100 ring-2 ring-brand-600/20'
-                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 text-slate-700 dark:text-slate-300 hover:border-slate-300'
-                    }`}
-                  >
-                    <span className="text-xs font-bold block mb-1">IPP (Port 631)</span>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-tight">
-                      Internet Printing Protocol standard.
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    aria-pressed={protocol === 'ipps'}
-                    onClick={() => {
-                      setProtocol('ipps');
-                      setPort('443');
-                      setQueuePath('ipp/print');
-                    }}
-                    className={`p-3 rounded-xl border text-left transition cursor-pointer ${
-                      protocol === 'ipps'
-                        ? 'border-brand-600 bg-brand-50/70 dark:bg-brand-950/40 text-brand-900 dark:text-brand-100 ring-2 ring-brand-600/20'
-                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 text-slate-700 dark:text-slate-300 hover:border-slate-300'
-                    }`}
-                  >
-                    <span className="text-xs font-bold block mb-1">IPPS (TLS/SSL)</span>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-tight">
-                      Encrypted TLS IPP delivery.
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    aria-pressed={protocol === 'lpd'}
-                    onClick={() => {
-                      setProtocol('lpd');
-                      setPort('515');
-                      setQueuePath('raw');
-                    }}
-                    className={`p-3 rounded-xl border text-left transition cursor-pointer ${
-                      protocol === 'lpd'
-                        ? 'border-brand-600 bg-brand-50/70 dark:bg-brand-950/40 text-brand-900 dark:text-brand-100 ring-2 ring-brand-600/20'
-                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 text-slate-700 dark:text-slate-300 hover:border-slate-300'
-                    }`}
-                  >
-                    <span className="text-xs font-bold block mb-1">LPD / LPR</span>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-tight">
-                      Line Printer Daemon (Port 515).
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    aria-pressed={protocol === 'everywhere'}
-                    onClick={() => {
-                      setProtocol('everywhere');
-                    }}
-                    className={`p-3 rounded-xl border text-left transition cursor-pointer ${
-                      protocol === 'everywhere'
-                        ? 'border-brand-600 bg-brand-50/70 dark:bg-brand-950/40 text-brand-900 dark:text-brand-100 ring-2 ring-brand-600/20'
-                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 text-slate-700 dark:text-slate-300 hover:border-slate-300'
-                    }`}
-                  >
-                    <span className="text-xs font-bold block mb-1">AirPrint / Everywhere</span>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-tight">
-                      Driverless IPP Everywhere.
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    aria-pressed={protocol === 'custom'}
-                    onClick={() => setProtocol('custom')}
-                    className={`p-3 rounded-xl border text-left transition cursor-pointer ${
-                      protocol === 'custom'
-                        ? 'border-brand-600 bg-brand-50/70 dark:bg-brand-950/40 text-brand-900 dark:text-brand-100 ring-2 ring-brand-600/20'
-                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 text-slate-700 dark:text-slate-300 hover:border-slate-300'
-                    }`}
-                  >
-                    <span className="text-xs font-bold block mb-1">Custom URI</span>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-tight">
-                      Raw connection string.
-                    </p>
-                  </button>
-                </div>
-
-                {/* Driverless IPP Everywhere Notice */}
-                {protocol === 'everywhere' && (
-                  <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-900/60 flex items-start space-x-2.5">
-                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
-                    <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
-                      <strong>Notice:</strong> Driverless queues query capabilities dynamically over the network, which may restrict advanced finishing options. AppSocket/HP JetDirect is recommended for fixed queues.
+                {showQueueNameField ? (
+                  <div>
+                    <label htmlFor="add-printer-name" className={labelClass}>
+                      Queue name
+                    </label>
+                    <input
+                      id="add-printer-name"
+                      {...noAutofill}
+                      aria-describedby="add-printer-name-hint"
+                      type="text"
+                      value={name}
+                      onChange={(e) => {
+                        // While an input method is composing (Japanese, Chinese,
+                        // Korean), cleaning up the text would break the
+                        // composition. It is cleaned up when composing ends.
+                        if (composingRef.current) {
+                          setName(e.target.value);
+                          setQueueNameEdited(true);
+                        } else {
+                          handleQueueNameChange(e.target.value);
+                        }
+                      }}
+                      onCompositionStart={() => {
+                        composingRef.current = true;
+                      }}
+                      onCompositionEnd={(e) => {
+                        composingRef.current = false;
+                        handleQueueNameChange(e.currentTarget.value);
+                      }}
+                      className={`${inputClass} font-mono`}
+                    />
+                    <p id="add-printer-name-hint" className={`${hintClass} mt-1`}>
+                      {needsQueueName
+                        ? 'This name has no letters A–Z or digits to build a queue name from, so type one, such as TokyoOffice.'
+                        : 'Used by CUPS, PaperCut and Print Deploy, and hard to change later. Letters and digits are safest.'}
                     </p>
                   </div>
+                ) : (
+                  name && (
+                    <p className={hintClass}>
+                      Queue name <span className="font-mono text-xs text-slate-700 dark:text-slate-200">{name}</span>
+                      {' · '}
+                      <button type="button" onClick={() => setEditingQueueName(true)} className={linkButtonClass}>
+                        Edit
+                      </button>
+                    </p>
+                  )
                 )}
 
-                {/* Connection Parameters Inputs */}
-                {protocol !== 'custom' ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                    <div className="sm:col-span-2">
-                      <label
-                        htmlFor="add-printer-host"
-                        className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                      >
-                        Printer IP Address or Hostname <span className="text-rose-500">*</span>
+                <div>
+                  <label htmlFor="add-printer-location" className={labelClass}>
+                    Location <span className="font-normal text-slate-500 dark:text-slate-400">optional</span>
+                  </label>
+                  <input
+                    id="add-printer-location"
+                    {...noAutofill}
+                    type="text"
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+              </section>
+
+              {/* Printer: how to reach it and which driver */}
+              <section className="space-y-2.5" aria-labelledby="add-printer-printer-heading">
+                <h3 id="add-printer-printer-heading" className={headingClass}>Printer</h3>
+                <div
+                  className={`grid grid-cols-1 gap-3 ${usesPort ? 'sm:grid-cols-[1fr_9.5rem_5.5rem]' : 'sm:grid-cols-[1fr_9.5rem]'}`}
+                >
+                  {protocol !== 'custom' ? (
+                    <div>
+                      <label htmlFor="add-printer-host" className={labelClass}>
+                        Address
                       </label>
                       <input
                         id="add-printer-host"
+                        {...noAutofill}
+                        aria-describedby="add-printer-connection-hint"
                         type="text"
                         value={host}
                         onChange={(e) => setHost(e.target.value)}
-                        placeholder="e.g. 192.168.1.150 or printer.corp.internal"
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600"
+                        className={inputClass}
                         required
                       />
                     </div>
-
+                  ) : (
                     <div>
-                      <label
-                        htmlFor="add-printer-port"
-                        className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                      >
+                      <label htmlFor="add-printer-custom-uri" className={labelClass}>
+                        Device URI
+                      </label>
+                      <input
+                        id="add-printer-custom-uri"
+                        {...noAutofill}
+                        aria-describedby="add-printer-connection-hint"
+                        type="text"
+                        value={customURI}
+                        onChange={(e) => setCustomURI(e.target.value)}
+                        className={`${inputClass} font-mono`}
+                        required
+                      />
+                    </div>
+                  )}
+                  <div>
+                    <label htmlFor="add-printer-protocol" className={labelClass}>
+                      Protocol
+                    </label>
+                    <Select
+                      id="add-printer-protocol"
+                      value={protocol}
+                      onChange={(e) => selectProtocol(e.target.value as ProtocolType)}
+                      wrapperClassName="w-full"
+                    >
+                      {PROTOCOLS.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  {usesPort && (
+                    <div>
+                      <label htmlFor="add-printer-port" className={labelClass}>
                         Port
                       </label>
                       <input
                         id="add-printer-port"
+                        {...noAutofill}
                         type="text"
+                        inputMode="numeric"
                         value={port}
                         onChange={(e) => setPort(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-brand-600"
+                        className={`${inputClass} font-mono`}
                       />
                     </div>
+                  )}
+                </div>
+                <p id="add-printer-connection-hint" className={hintClass}>
+                  {protocol === 'custom' ? (
+                    <>
+                      {protocolHint} For a queue that discards every job, enter <code className="font-mono text-xs">file:/dev/null</code>.
+                    </>
+                  ) : (
+                    <>IP address or hostname, such as 192.168.1.150 or printer.example.com. {protocolHint}</>
+                  )}
+                </p>
+                {protocol !== 'custom' && uri && (
+                  <p className={hintClass}>
+                    Device URI <span className="font-mono text-xs text-slate-700 dark:text-slate-200 break-all">{uri}</span>
+                  </p>
+                )}
+
+                {driverless ? (
+                  <div className="pt-1.5">
+                    <span className={labelClass}>Driver</span>
+                    <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700">
+                      <Check className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" aria-hidden="true" />
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-slate-900 dark:text-white">Driverless (from the printer)</div>
+                        <div className="font-mono text-xs text-slate-500 dark:text-slate-400">{DRIVERLESS}</div>
+                      </div>
+                    </div>
+                    <p className={`${hintClass} mt-1.5`}>
+                      Some finishing options, such as stapling, may be missing. To pick a driver, choose AppSocket or IPP instead.
+                    </p>
                   </div>
                 ) : (
-                  <div className="pt-1">
-                    <label
-                      htmlFor="add-printer-custom-uri"
-                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                    >
-                      Full Device URI <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      id="add-printer-custom-uri"
-                      aria-describedby="add-printer-custom-uri-hint"
-                      type="text"
-                      value={customURI}
-                      onChange={(e) => setCustomURI(e.target.value)}
-                      placeholder="e.g. socket://192.168.1.50:9100 or usb://HP/LaserJet"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 font-mono focus:outline-none focus:ring-2 focus:ring-brand-600"
-                      required
-                    />
-                    <p id="add-printer-custom-uri-hint" className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                      For a virtual (null) queue that discards jobs, enter{' '}
-                      <code className="font-mono">file:/dev/null</code>.
-                    </p>
-                  </div>
-                )}
-
-                {/* Connection URI Preview */}
-                <div className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs">
-                  <span className="text-slate-500 dark:text-slate-400 font-mono text-xs">Device URI:</span>
-                  <span className="font-mono font-semibold text-brand-600 dark:text-brand-400 truncate max-w-sm">
-                    {computeURI() || '(enter host to preview)'}
-                  </span>
-                </div>
-              </div>
-
-              {/* SECTION 2: Queue Identification */}
-              <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center space-x-1.5">
-                    <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>2. Queue Identification</span>
-                  </h3>
-
-                  {/* Safe Naming Toggle */}
-                  <label className="inline-flex items-center space-x-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={safeNaming}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        setSafeNaming(checked);
-                        if (checked) {
-                          const sanitized = name.replace(/[^a-zA-Z0-9]/g, '');
-                          setName(sanitized);
-                          setDescription(sanitized);
-                        }
-                      }}
-                      className="rounded border-slate-300 text-brand-600 focus:ring-brand-600 w-3.5 h-3.5 cursor-pointer"
-                    />
-                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center space-x-1">
-                      <ShieldCheck className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" aria-hidden="true" />
-                      <span>Safe Queue Naming</span>
-                    </span>
-                  </label>
-                </div>
-
-                {safeNaming && (
-                  <div className="px-3.5 py-2 rounded-xl bg-brand-50/70 dark:bg-brand-950/40 border border-brand-200 dark:border-brand-900/40 text-xs text-brand-800 dark:text-brand-300 leading-relaxed">
-                    Enforces alphanumeric characters (A–Z, 0–9) and matches description to name to prevent whitespace mismatches.
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label
-                      htmlFor="add-printer-name"
-                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                    >
-                      Queue Name <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      id="add-printer-name"
-                      aria-describedby="add-printer-name-hint"
-                      type="text"
-                      value={name}
-                      onChange={(e) => handleNameChange(e.target.value)}
-                      placeholder={safeNaming ? 'e.g. OfficeLaserJetPro' : 'e.g. Office_LaserJet_Pro'}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 font-mono focus:outline-none focus:ring-2 focus:ring-brand-600"
-                      required
-                    />
-                    <p id="add-printer-name-hint" className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                      {safeNaming
-                        ? 'Internal queue ID used by CUPS and PaperCut. Letters and numbers only (A–Z, 0–9).'
-                        : 'Internal queue ID used by CUPS and PaperCut. Any language can be used, up to 127 bytes; spaces and / \\ \' " ? # are replaced with _.'}
-                    </p>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="add-printer-description"
-                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                    >
-                      Queue Description {safeNaming && '(Synced with Name)'}
-                    </label>
-                    <input
-                      id="add-printer-description"
-                      aria-describedby="add-printer-description-hint"
-                      type="text"
-                      value={description}
-                      disabled={safeNaming}
-                      onChange={(e) => setDescription(e.target.value)}
-                      placeholder="e.g. HP Color LaserJet 2nd Floor"
-                      className={`w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600 ${
-                        safeNaming
-                          ? 'bg-slate-100 dark:bg-slate-800/60 text-slate-500 cursor-not-allowed'
-                          : 'bg-white dark:bg-slate-800'
-                      }`}
-                    />
-                    <p id="add-printer-description-hint" className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                      Shown to users in the macOS print dialog. Spaces and special characters are allowed.
-                    </p>
-                  </div>
-                </div>
-
-                {name.trim() && (
-                  <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 space-y-1">
-                    <div>
-                      <span className="font-semibold text-slate-700 dark:text-slate-200">Users will see: </span>
-                      <span className="text-slate-900 dark:text-white">
-                        {safeNaming ? name.trim() : description.trim() || name.trim()}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="font-semibold text-slate-700 dark:text-slate-200">Queue ID: </span>
-                      <code className="font-mono text-slate-900 dark:text-white">{name.trim()}</code>
-                    </div>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  <div>
-                    <label
-                      htmlFor="add-printer-location"
-                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                    >
-                      Location
-                    </label>
-                    <input
-                      id="add-printer-location"
-                      type="text"
-                      value={location}
-                      onChange={(e) => setLocation(e.target.value)}
-                      placeholder="e.g. Building B - Level 2"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600"
-                    />
-                  </div>
-
-                  {/* Sharing Checkbox - Unshared by Default */}
-                  <div className="flex items-center pt-5">
-                    <label className="inline-flex items-start space-x-2.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={shared}
-                        onChange={(e) => setShared(e.target.checked)}
-                        className="rounded border-slate-300 text-brand-600 focus:ring-brand-600 w-4 h-4 mt-0.5 cursor-pointer"
-                      />
-                      <div>
-                        <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                          Share This Printer Queue
-                        </span>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 leading-tight">
-                          Default is unchecked to prevent unintended mDNS broadcasts.
-                        </p>
-                      </div>
-                    </label>
-                  </div>
-                </div>
-              </div>
-
-              {/* SECTION 3: Driver (PPD) Selection */}
-              <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center space-x-1.5">
-                    <Sliders className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>3. Driver (PPD) Selection</span>
-                  </h3>
-
-                  <div
-                    role="tablist"
-                    aria-label="Driver selection mode"
-                    className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
-                  >
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={driverMode === 'catalog'}
-                      onClick={() => setDriverMode('catalog')}
-                      className={`px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
-                        driverMode === 'catalog'
-                          ? 'bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-400 shadow-xs'
-                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                      }`}
-                    >
-                      Driver Catalog
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={driverMode === 'upload'}
-                      onClick={() => setDriverMode('upload')}
-                      className={`px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
-                        driverMode === 'upload'
-                          ? 'bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-400 shadow-xs'
-                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                      }`}
-                    >
-                      Upload Custom PPD
-                    </button>
-                  </div>
-                </div>
-
-                {driverMode === 'catalog' ? (
-                  <div className="space-y-2">
-                    {/* Driver Search */}
-                    <div className="relative">
-                      <label htmlFor="add-printer-driver-search" className="sr-only">
-                        Search drivers by make, model, or file name
-                      </label>
-                      <Search className="w-4 h-4 text-slate-500 dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
-                      <input
-                        id="add-printer-driver-search"
-                        type="text"
-                        value={driverSearch}
-                        onChange={(e) => {
-                          setDriverSearch(e.target.value);
-                          loadDrivers(e.target.value);
-                        }}
-                        placeholder="Search drivers by make, model, or file name..."
-                        aria-label="Search drivers by make, model, or file name"
-                        className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600"
-                      />
-                    </div>
-
-                    {/* Drivers List */}
-                    <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800">
-                      {loadingDrivers ? (
-                        <div className="p-4 text-center text-xs text-slate-500 dark:text-slate-400 flex items-center justify-center space-x-2">
-                          <Loader2 className="w-4 h-4 animate-spin text-brand-600" aria-hidden="true" />
-                          <span>Searching drivers...</span>
-                        </div>
-                      ) : drivers.length === 0 ? (
-                        <div className="p-4 text-center text-xs text-slate-500 dark:text-slate-400">
-                          No drivers matched your search criteria.
-                        </div>
+                  <div className="pt-1.5 space-y-2">
+                    <div className="flex items-baseline justify-between">
+                      {driverMode === 'catalog' ? (
+                        <label htmlFor="add-printer-driver-search" className={`${labelClass} mb-0`}>
+                          Driver
+                        </label>
                       ) : (
-                        drivers.map((d) => {
-                          const isSelected = selectedDriver?.name === d.name;
-                          return (
-                            <button
-                              key={d.name}
-                              type="button"
-                              aria-pressed={isSelected}
-                              onClick={() => setSelectedDriver(d)}
-                              className={`w-full text-left p-2.5 flex items-center justify-between text-xs transition cursor-pointer ${
-                                isSelected
-                                  ? 'bg-brand-50/80 dark:bg-brand-950/40 text-brand-900 dark:text-brand-100'
-                                  : 'hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-300'
-                              }`}
-                            >
-                              <div className="truncate pr-3">
-                                <div className="font-semibold text-slate-900 dark:text-white truncate">
-                                  {d.model}
-                                </div>
-                                <div className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate">
-                                  {d.name}
-                                </div>
-                              </div>
-
-                              <div className="shrink-0">
-                                {d.arch_readiness.status === 'rosetta_dependent' ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
-                                    <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
-                                    <span>Intel only</span>
-                                  </span>
-                                ) : (
-                                  <span className="text-xs text-slate-500 dark:text-slate-400">
-                                    {d.arch_readiness.status === 'driverless' ? 'Driverless' : 'Universal'}
-                                  </span>
-                                )}
-                              </div>
-                            </button>
-                          );
-                        })
+                        <span className={`${labelClass} mb-0`}>Driver</span>
                       )}
-                    </div>
-                  </div>
-                ) : (
-                  /* Custom PPD Upload */
-                  <div className="space-y-3">
-                    <label
-                      htmlFor={fileInputId}
-                      className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-600 rounded-2xl p-6 text-center flex flex-col items-center justify-center cursor-pointer transition bg-slate-50/50 dark:bg-slate-800/40"
-                    >
-                      <input
-                        id={fileInputId}
-                        type="file"
-                        accept=".ppd,.ppd.gz,.gz"
-                        onChange={handleFileChange}
-                        className="sr-only"
-                      />
-                      <Upload className="w-8 h-8 text-brand-600 dark:text-brand-400 mb-2" aria-hidden="true" />
-                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                        {uploadedFile ? uploadedFile.name : 'Click to select custom PPD file (.ppd or .ppd.gz)'}
-                      </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                        Checked that it's a readable PPD with no unsafe commands
-                      </p>
-                    </label>
-
-                    {validatingPPD && (
-                      <div className="p-3 text-center text-xs text-slate-500 dark:text-slate-400 flex items-center justify-center space-x-2">
-                        <Loader2 className="w-4 h-4 animate-spin text-brand-600" aria-hidden="true" />
-                        <span>Checking the PPD…</span>
-                      </div>
-                    )}
-
-                    {ppdValidation && (
-                      <div
-                        role={ppdValidation.valid ? 'status' : 'alert'}
-                        className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
-                          ppdValidation.valid
-                            ? 'bg-brand-50 dark:bg-brand-950/40 border-brand-200 dark:border-brand-800 text-brand-900 dark:text-brand-200'
-                            : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200'
-                        }`}
+                      <button
+                        type="button"
+                        onClick={() => setDriverMode(driverMode === 'catalog' ? 'upload' : 'catalog')}
+                        className={linkButtonClass}
                       >
-                        <div className="flex items-center space-x-2 font-semibold">
-                          {ppdValidation.valid ? (
-                            <>
-                              <CheckCircle2 className="w-4 h-4 text-brand-600 dark:text-brand-400" aria-hidden="true" />
-                              <span>Valid PPD: {ppdValidation.model}</span>
-                            </>
+                        {driverMode === 'catalog' ? 'Upload a PPD instead' : 'Choose an installed driver instead'}
+                      </button>
+                    </div>
+
+                    {driverMode === 'catalog' ? (
+                      <>
+                        <div className="relative">
+                          <Search className="w-4 h-4 text-slate-500 dark:text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                          <input
+                            id="add-printer-driver-search"
+                            {...noAutofill}
+                            type="text"
+                            value={driverSearch}
+                            onChange={(e) => {
+                              setDriverSearch(e.target.value);
+                              loadDrivers(e.target.value);
+                            }}
+                            placeholder="Search by make, model or file name"
+                            className={`${inputClass} pl-8`}
+                          />
+                        </div>
+
+                        <div className="max-h-60 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800">
+                          {loadingDrivers ? (
+                            <div className="p-4 text-[13px] text-slate-500 dark:text-slate-400 flex items-center justify-center gap-2">
+                              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                              <span>Searching drivers…</span>
+                            </div>
+                          ) : listedDrivers.length === 0 ? (
+                            <div className="p-4 text-center text-[13px] text-slate-500 dark:text-slate-400">No drivers match.</div>
                           ) : (
-                            <>
-                              <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400" aria-hidden="true" />
-                              <span>PPD Validation Failed</span>
-                            </>
+                            listedDrivers.map((d) => {
+                              const isSelected = selectedDriver?.name === d.name;
+                              return (
+                                <button
+                                  key={d.name}
+                                  type="button"
+                                  aria-pressed={isSelected}
+                                  onClick={() => setSelectedDriver(d)}
+                                  className={`w-full text-left px-3 py-2 flex items-center justify-between gap-3 text-[13px] transition cursor-pointer ${
+                                    isSelected ? 'bg-slate-50 dark:bg-slate-800/60' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                                  }`}
+                                >
+                                  <div className="min-w-0">
+                                    <div className={`truncate text-slate-900 dark:text-white ${isSelected ? 'font-semibold' : ''}`}>
+                                      {d.model}
+                                    </div>
+                                    <div className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate">{d.name}</div>
+                                  </div>
+                                  <div className="shrink-0 flex items-center gap-3">
+                                    {d.arch_readiness.status === 'rosetta_dependent' && (
+                                      <span className="inline-flex items-center gap-1 text-amber-800 dark:text-amber-300">
+                                        <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+                                        Intel only
+                                      </span>
+                                    )}
+                                    {isSelected && <Check className="w-4 h-4 text-brand-600 dark:text-brand-400" aria-label="Selected" />}
+                                  </div>
+                                </button>
+                              );
+                            })
                           )}
                         </div>
+                        {!loadingDrivers && (
+                          <p className={hintClass}>
+                            {selectedDriver ? (
+                              <>
+                                Using <span className="font-semibold text-slate-900 dark:text-white">{selectedDriver.model}</span>
+                              </>
+                            ) : (
+                              `No driver chosen yet. Search for this printer's model, then pick it.${
+                                listedDrivers.length > 0
+                                  ? ` ${listedDrivers.length} ${listedDrivers.length === 1 ? 'driver' : 'drivers'}${driverSearch ? ' match' : ' installed'}.`
+                                  : ''
+                              }`
+                            )}
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <div className="space-y-3">
+                        <label
+                          htmlFor={fileInputId}
+                          className="border border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-600 rounded-lg p-5 text-center flex flex-col items-center justify-center cursor-pointer transition"
+                        >
+                          <input
+                            id={fileInputId}
+                            type="file"
+                            accept=".ppd,.ppd.gz,.gz"
+                            onChange={handleFileChange}
+                            className="sr-only"
+                          />
+                          <Upload className="w-5 h-5 text-slate-500 dark:text-slate-400 mb-1.5" aria-hidden="true" />
+                          <p className="text-[13px] font-semibold text-slate-800 dark:text-slate-200">
+                            {uploadedFile ? uploadedFile.name : 'Choose a PPD file (.ppd or .ppd.gz)'}
+                          </p>
+                          <p className={`${hintClass} mt-0.5`}>Checked that it's a readable PPD with no unsafe commands</p>
+                        </label>
+                        {validatingPPD && (
+                          <div className="p-3 text-center text-[13px] text-slate-500 dark:text-slate-400 flex items-center justify-center space-x-2">
+                            <Loader2 className="w-4 h-4 animate-spin text-brand-600" aria-hidden="true" />
+                            <span>Checking the PPD…</span>
+                          </div>
+                        )}
 
-                        {ppdValidation.errors && ppdValidation.errors.length > 0 && (
-                          <div className="text-xs text-rose-700 dark:text-rose-300 font-mono space-y-1">
-                            {ppdValidation.errors.map((e, idx) => (
-                              <p key={idx}>• {e}</p>
-                            ))}
+                        {ppdValidation && (
+                          <div
+                            role={ppdValidation.valid ? 'status' : 'alert'}
+                            className={`p-3 rounded-lg border text-[13px] space-y-1.5 ${
+                              ppdValidation.valid
+                                ? 'bg-brand-50 dark:bg-brand-950/40 border-brand-200 dark:border-brand-800 text-brand-900 dark:text-brand-200'
+                                : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200'
+                            }`}
+                          >
+                            <div className="flex items-center space-x-2 font-semibold">
+                              {ppdValidation.valid ? (
+                                <>
+                                  <CheckCircle2 className="w-4 h-4 text-brand-600 dark:text-brand-400" aria-hidden="true" />
+                                  <span>Valid PPD: {ppdValidation.model}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400" aria-hidden="true" />
+                                  <span>PPD Validation Failed</span>
+                                </>
+                              )}
+                            </div>
+
+                            {ppdValidation.errors && ppdValidation.errors.length > 0 && (
+                              <div className="text-xs text-rose-700 dark:text-rose-300 font-mono space-y-1">
+                                {ppdValidation.errors.map((e, idx) => (
+                                  <p key={idx}>• {e}</p>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
                     )}
                   </div>
                 )}
-              </div>
+              </section>
 
-              {/* Submit Buttons */}
-              <div className="pt-4 flex items-center justify-end space-x-3 border-t border-slate-200 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-750 transition cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting || !name || !computeURI()}
-                  className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  {submitting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Creating Queue...</span>
-                    </>
-                  ) : (
-                    <>
-                      <PrinterIcon className="w-4 h-4" />
-                      <span>Create Print Queue</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </form>
-          )}
+              <label className="flex items-start gap-2 pt-5 border-t border-slate-100 dark:border-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={shared}
+                  onChange={(e) => setShared(e.target.checked)}
+                  aria-describedby="add-printer-shared-hint"
+                  className="rounded border-slate-300 text-brand-600 focus:ring-brand-600 w-4 h-4 mt-0.5 cursor-pointer"
+                />
+                <span>
+                  <span className="block text-[13px] text-slate-700 dark:text-slate-300">Share on the network</span>
+                  <span id="add-printer-shared-hint" className={`block ${hintClass} mt-0.5`}>
+                    Other computers can find and print to this queue. Usually off when PaperCut or Print Deploy manages it.
+                  </span>
+                </span>
+              </label>
+            </div>
 
-        </div>
+            <div className={drawerFooterClass}>
+              <button type="button" onClick={closeUnlessBusy} disabled={submitting} className={secondaryButtonClass}>
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submitting || !name || !uri || !hasDriver}
+                className={primaryButtonClass}
+              >
+                {submitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                <span>{submitting ? 'Creating…' : 'Create queue'}</span>
+              </button>
+            </div>
+          </form>
+        )}
     </DialogShell>
   );
 };
