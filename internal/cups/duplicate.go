@@ -21,25 +21,41 @@ type DuplicatePrinterParams struct {
 	// Description is the name people see in print dialogs. Unlike the queue
 	// name it may contain spaces. Nil keeps the source's description.
 	Description *string `json:"description"`
+	// Location is where the printer is, shown in print dialogs. Nil keeps the
+	// source's location; an empty string leaves the copy without one.
+	Location *string `json:"location"`
+	// Shared says whether CUPS announces the copy to other computers. Nil
+	// keeps the source's setting.
+	Shared *bool `json:"shared"`
 }
 
-// maxDescriptionBytes is the longest printer-info text CUPS stores.
+// maxDescriptionBytes is the longest printer-info or printer-location text
+// CUPS stores.
 const maxDescriptionBytes = 127
 
-// checkDuplicateDescription validates a description chosen for the copy.
-func checkDuplicateDescription(desc *string) error {
-	if desc == nil {
+// checkDuplicateText validates a description or location chosen for the
+// copy; what names the field in the message. Nil means it isn't changed.
+func checkDuplicateText(what string, text *string) error {
+	if text == nil {
 		return nil
 	}
-	if len(*desc) > maxDescriptionBytes {
-		return &DuplicateError{DuplicateInvalid, fmt.Sprintf("the description is %d bytes long; CUPS allows %d", len(*desc), maxDescriptionBytes)}
+	if len(*text) > maxDescriptionBytes {
+		return &DuplicateError{DuplicateInvalid, fmt.Sprintf("the %s is %d bytes long; CUPS allows %d", what, len(*text), maxDescriptionBytes)}
 	}
-	for _, r := range *desc {
+	for _, r := range *text {
 		if r < 0x20 || r == 0x7f {
-			return &DuplicateError{DuplicateInvalid, "the description can't contain line breaks or control characters"}
+			return &DuplicateError{DuplicateInvalid, fmt.Sprintf("the %s can't contain line breaks or control characters", what)}
 		}
 	}
 	return nil
+}
+
+// checkDuplicateParams validates the description and location chosen for the copy.
+func checkDuplicateParams(params DuplicatePrinterParams) error {
+	if err := checkDuplicateText("description", params.Description); err != nil {
+		return err
+	}
+	return checkDuplicateText("location", params.Location)
 }
 
 // DuplicateErrorKind says why a duplicate request was refused.
@@ -334,7 +350,7 @@ func (a *CLIAdapter) DuplicatePrinter(source string, params DuplicatePrinterPara
 	if err != nil {
 		return nil, err
 	}
-	if err := checkDuplicateDescription(params.Description); err != nil {
+	if err := checkDuplicateParams(params); err != nil {
 		return nil, err
 	}
 	if !currentUserIsCUPSAdmin() {
@@ -356,6 +372,12 @@ func (a *CLIAdapter) DuplicatePrinter(source string, params DuplicatePrinterPara
 	}
 	if params.Description != nil {
 		spec.Description = strings.TrimSpace(*params.Description)
+	}
+	if params.Location != nil {
+		spec.Location = strings.TrimSpace(*params.Location)
+	}
+	if params.Shared != nil {
+		spec.Shared = *params.Shared
 	}
 	if spec.URI == "" {
 		// The source's own address is already in CUPS, so it may use a scheme
@@ -446,6 +468,12 @@ func (a *CLIAdapter) DuplicatePrinter(source string, params DuplicatePrinterPara
 	}
 	if params.Description != nil {
 		ignore["printer-info"] = true
+	}
+	if params.Location != nil {
+		ignore["printer-location"] = true
+	}
+	if params.Shared != nil {
+		ignore["printer-is-shared"] = true
 	}
 	if copyAttrs, err := a.queueAttributes(newName); err != nil {
 		warnings = append(warnings, "The copy's settings could not be read back to compare them with the original.")
@@ -554,7 +582,7 @@ func (m *MockAdapter) DuplicatePrinter(source string, params DuplicatePrinterPar
 	}
 	_, err := checkDuplicateRequest(printers, source, newName, newURI)
 	if err == nil {
-		err = checkDuplicateDescription(params.Description)
+		err = checkDuplicateParams(params)
 	}
 	if err != nil {
 		m.mu.Unlock()
@@ -571,6 +599,12 @@ func (m *MockAdapter) DuplicatePrinter(source string, params DuplicatePrinterPar
 		if cp.Info = strings.TrimSpace(*params.Description); cp.Info == "" {
 			cp.Info = newName
 		}
+	}
+	if params.Location != nil {
+		cp.Location = strings.TrimSpace(*params.Location)
+	}
+	if params.Shared != nil {
+		cp.IsShared = *params.Shared
 	}
 	cp.IsDefault = false
 	cp.QueuedJobsCount = 0
