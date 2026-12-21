@@ -20,13 +20,15 @@ interface TableToolbarProps {
   actions?: React.ReactNode;
   /** An optional second line under the controls. */
   children?: React.ReactNode;
+  /** Lets the filters and search take the free width, for a search field with `grow`. */
+  growSearch?: boolean;
 }
 
-export const TableToolbar: React.FC<TableToolbarProps> = ({ filters, search, actions, children }) => (
+export const TableToolbar: React.FC<TableToolbarProps> = ({ filters, search, actions, children, growSearch }) => (
   <div className="px-4 py-3 space-y-3 border-b border-slate-200 dark:border-slate-700">
     {/* Top-aligned: if the filters wrap onto two rows, the actions stay on the first. */}
     <div className="flex flex-col lg:flex-row lg:items-start gap-3">
-      <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-wrap">
+      <div className={`flex flex-col sm:flex-row sm:items-center gap-3 flex-wrap ${growSearch ? 'lg:flex-1 min-w-0' : ''}`}>
         {filters}
         {search}
       </div>
@@ -44,11 +46,13 @@ interface SearchFieldProps {
   onChange: (value: string) => void;
   placeholder: string;
   maxLength?: number;
+  /** Takes the free width of the row instead of a fixed one. */
+  grow?: boolean;
 }
 
 /** The search field all tables share: same size, style and clear button. */
-export const SearchField: React.FC<SearchFieldProps> = ({ id, label, value, onChange, placeholder, maxLength }) => (
-  <div className="relative w-full sm:w-72">
+export const SearchField: React.FC<SearchFieldProps> = ({ id, label, value, onChange, placeholder, maxLength, grow }) => (
+  <div className={`relative w-full ${grow ? 'sm:flex-1 sm:min-w-56' : 'sm:w-72'}`}>
     <label htmlFor={id} className="sr-only">
       {label}
     </label>
