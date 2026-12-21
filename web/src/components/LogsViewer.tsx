@@ -128,6 +128,35 @@ interface LogsViewerProps {
 // How many causes the overview lists; the rest are on their rows.
 const TOP_CAUSES = 3;
 
+// A row's cause, coloured by the level CUPS logged the line at, like the
+// level filter and the top causes, not by the cause's own rating: a cause
+// rated "often harmless" on an error line still shows as an error.
+const DIAG_TONE = {
+  error: {
+    border: 'border-l-2 border-l-red-500',
+    chip: 'bg-red-50 hover:bg-red-100 text-red-700 dark:bg-red-950/60 dark:hover:bg-red-900/80 dark:text-red-300 border border-red-200 dark:border-red-800',
+    box: 'bg-red-50/50 dark:bg-red-950/20 border-red-200 dark:border-red-900/50',
+    badge: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300',
+    bullet: 'bg-red-500',
+  },
+  warn: {
+    border: 'border-l-2 border-l-amber-500',
+    chip: 'bg-amber-50 hover:bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:hover:bg-amber-900/80 dark:text-amber-300 border border-amber-200 dark:border-amber-800',
+    box: 'bg-amber-50/60 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/50',
+    badge: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
+    bullet: 'bg-amber-500',
+  },
+  other: {
+    border: 'border-l-2 border-l-slate-400',
+    chip: 'bg-slate-50 hover:bg-slate-100 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-600',
+    box: 'bg-slate-50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-700',
+    badge: 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300',
+    bullet: 'bg-slate-400',
+  },
+};
+const diagTone = (level: string) =>
+  level === 'error' ? DIAG_TONE.error : level === 'warn' || level === 'warning' ? DIAG_TONE.warn : DIAG_TONE.other;
+
 // A cause's dot and spoken level, by the level CUPS logged its lines at.
 const CAUSE_LEVEL: Record<LogCategory['level'], { dot: string; label: string }> = {
   error: { dot: SERIES_DOT.errors, label: 'Errors:' },
@@ -840,7 +869,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
               const hasDiag = !!entry.diagnostic;
               const isExpanded = !!expandedDiagnostics[id];
               const detailsOpen = !!openDetails[id];
-              const isErrorDiag = entry.diagnostic?.severity === 'error';
+              const tone = diagTone(entry.level);
 
               let badgeColor = 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300';
               let icon = <Info className="h-3.5 w-3.5 text-brand-600 shrink-0" />;
@@ -879,11 +908,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                   className={`transition-colors ${
                     repeated ? 'bg-slate-50 dark:bg-slate-900/40' : ''
                   } ${
-                    hasDiag
-                      ? isErrorDiag
-                        ? 'border-l-2 border-l-red-500'
-                        : 'border-l-2 border-l-amber-500'
-                      : ''
+                    hasDiag ? tone.border : ''
                   }`}
                 >
                   {/* The line itself. A click anywhere on it, other than on its
@@ -1013,11 +1038,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                           type="button"
                           aria-expanded={isExpanded}
                           onClick={() => toggleDiagnostic(id)}
-                          className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer shrink-0 ${
-                            isErrorDiag
-                              ? 'bg-red-50 hover:bg-red-100 text-red-700 dark:bg-red-950/60 dark:hover:bg-red-900/80 dark:text-red-300 border border-red-200 dark:border-red-800'
-                              : 'bg-amber-50 hover:bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:hover:bg-amber-900/80 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
-                          }`}
+                          className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer shrink-0 ${tone.chip}`}
                         >
                           <Wrench className="h-3 w-3" aria-hidden="true" />
                           <span>{entry.diagnostic?.title}</span>
@@ -1057,18 +1078,16 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                   {/* Expandable Diagnostic Remediation Box */}
                   {hasDiag && entry.diagnostic && isExpanded && (
                     <div
-                      className={`mx-4 mb-3.5 p-3.5 rounded-md border ${
-                        isErrorDiag
-                          ? 'bg-red-50/50 dark:bg-red-950/20 border-red-200 dark:border-red-900/50'
-                          : 'bg-amber-50/60 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/50'
-                      }`}
+                      className={`mx-4 mb-3.5 p-3.5 rounded-md border ${tone.box}`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
                         <div className="flex items-center gap-2">
-                          {isErrorDiag ? (
+                          {tone === DIAG_TONE.error ? (
                             <XCircle className="h-4 w-4 text-red-600 dark:text-red-400 shrink-0" aria-hidden="true" />
-                          ) : (
+                          ) : tone === DIAG_TONE.warn ? (
                             <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <Info className="h-4 w-4 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
                           )}
                           <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                             Diagnostic Assessment: {entry.diagnostic.title}
@@ -1079,14 +1098,9 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                           <span className="text-xs font-mono px-2 py-0.5 rounded bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
                             code: {entry.diagnostic.code}
                           </span>
-                          <span
-                            className={`text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
-                              isErrorDiag
-                                ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
-                                : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                            }`}
-                          >
-                            {entry.diagnostic.severity}
+                          {/* The line's level, as CUPS logged it */}
+                          <span className={`text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded ${tone.badge}`}>
+                            {entry.level}
                           </span>
                         </div>
                       </div>
@@ -1108,9 +1122,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                                 className="text-xs text-slate-600 dark:text-slate-300 flex items-start gap-2.5"
                               >
                                 <span
-                                  className={`inline-block h-1.5 w-1.5 rounded-full mt-1.5 shrink-0 ${
-                                    isErrorDiag ? 'bg-red-500' : 'bg-amber-500'
-                                  }`}
+                                  className={`inline-block h-1.5 w-1.5 rounded-full mt-1.5 shrink-0 ${tone.bullet}`}
                                   aria-hidden="true"
                                 />
                                 <div className="flex-1">
