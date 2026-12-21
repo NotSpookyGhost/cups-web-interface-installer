@@ -73,14 +73,14 @@ export const PrinterCard: React.FC<PrinterCardProps> = ({
     switch (printer.state) {
       case 'idle':
         return {
-          pill: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800',
-          dot: 'bg-emerald-500',
+          pill: 'bg-brand-50 text-brand-700 border-brand-200 dark:bg-brand-950/40 dark:text-brand-400 dark:border-brand-800',
+          dot: 'bg-brand-500',
           label: 'Ready',
         };
       case 'printing':
         return {
-          pill: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400 dark:border-blue-800',
-          dot: 'bg-blue-500 animate-pulse',
+          pill: 'bg-brand-50 text-brand-700 border-brand-200 dark:bg-brand-950/40 dark:text-brand-400 dark:border-brand-800',
+          dot: 'bg-brand-600 animate-pulse',
           label: 'Printing',
         };
       case 'stopped':
@@ -165,7 +165,7 @@ export const PrinterCard: React.FC<PrinterCardProps> = ({
                     ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-300 dark:border-amber-700/80 hover:bg-amber-100 dark:hover:bg-amber-900/50'
                     : printer.arch_readiness.status === 'driverless'
                     ? 'bg-sky-50 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300 border-sky-200 dark:border-sky-800/70 hover:bg-sky-100 dark:hover:bg-sky-900/50'
-                    : 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+                    : 'bg-brand-50 text-brand-800 dark:bg-brand-950/50 dark:text-brand-300 border-brand-200 dark:border-brand-800/70 hover:bg-brand-100 dark:hover:bg-brand-900/50'
                 }`}
                 title="Click to view Rosetta 2 & Mach-O binary audit"
               >
@@ -174,7 +174,7 @@ export const PrinterCard: React.FC<PrinterCardProps> = ({
                 ) : printer.arch_readiness.status === 'driverless' ? (
                   <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0" aria-hidden="true" />
                 ) : (
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-brand-500 shrink-0" aria-hidden="true" />
                 )}
                 <span>{printer.arch_readiness.label}</span>
               </button>
@@ -304,7 +304,7 @@ export const PrinterCard: React.FC<PrinterCardProps> = ({
             disabled={actionLoading}
             className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-medium transition cursor-pointer ${
               printer.state === 'stopped'
-                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                ? 'bg-brand-600 hover:bg-brand-700 text-white'
                 : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600'
             }`}
           >

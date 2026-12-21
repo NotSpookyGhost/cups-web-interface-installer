@@ -28,7 +28,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     <header className="sticky top-0 z-40 w-full bg-slate-900 dark:bg-slate-950 border-b border-slate-900 dark:border-slate-700 text-white">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-8 h-8 rounded-md bg-blue-600 text-white flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-md bg-brand-600 text-white flex items-center justify-center shrink-0">
             <PrinterIcon className="w-5 h-5" aria-hidden="true" />
           </div>
           <h1 className="text-lg font-semibold text-white truncate">Web interface for CUPS</h1>
@@ -39,7 +39,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {status && (
             <div className="hidden md:flex items-center gap-2 text-sm text-slate-300 pr-3">
               <span
-                className={`w-2 h-2 rounded-full ${status.daemon_running ? 'bg-blue-400' : 'bg-red-400'}`}
+                className={`w-2 h-2 rounded-full ${status.daemon_running ? 'bg-brand-400' : 'bg-red-400'}`}
                 aria-hidden="true"
               />
               <span>

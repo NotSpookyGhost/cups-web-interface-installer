@@ -163,7 +163,7 @@ const LineBox: React.FC<{ title: string; lines: string[]; empty?: string }> = ({
             disabled={state === 'copying'}
             className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer transition-colors"
           >
-            {state === 'copied' ? <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" aria-hidden="true" /> : <Copy className="h-3 w-3" aria-hidden="true" />}
+            {state === 'copied' ? <Check className="h-3 w-3 text-brand-600 dark:text-brand-400" aria-hidden="true" /> : <Copy className="h-3 w-3" aria-hidden="true" />}
             <span aria-live="polite">{label}</span>
           </button>
         )}

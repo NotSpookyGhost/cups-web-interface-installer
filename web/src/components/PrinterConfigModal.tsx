@@ -289,7 +289,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
         {/* Header */}
         <div className="px-6 py-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md">
           <div className="flex items-center space-x-3">
-            <div className="p-2.5 bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 rounded-2xl">
+            <div className="p-2.5 bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400 rounded-2xl">
               <Sliders className="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
@@ -331,11 +331,11 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
             onClick={() => setActiveTab('preferences')}
             className={`flex items-center space-x-2 py-2.5 px-3 text-xs font-semibold border-b-2 transition -mb-px shrink-0 cursor-pointer ${
               activeTab === 'preferences'
-                ? 'border-blue-600 text-slate-900 dark:text-white dark:border-blue-400 font-bold'
+                ? 'border-brand-600 text-slate-900 dark:text-white dark:border-brand-400 font-bold'
                 : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
             }`}
           >
-            <Sliders className={`w-3.5 h-3.5 ${activeTab === 'preferences' ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'}`} aria-hidden="true" />
+            <Sliders className={`w-3.5 h-3.5 ${activeTab === 'preferences' ? 'text-brand-600 dark:text-brand-400' : 'text-slate-500 dark:text-slate-400'}`} aria-hidden="true" />
             <span>Default Options</span>
           </button>
 
@@ -348,16 +348,16 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
             onClick={() => setActiveTab('accessories')}
             className={`flex items-center space-x-2 py-2.5 px-3 text-xs font-semibold border-b-2 transition -mb-px shrink-0 cursor-pointer ${
               activeTab === 'accessories'
-                ? 'border-blue-600 text-slate-900 dark:text-white dark:border-blue-400 font-bold'
+                ? 'border-brand-600 text-slate-900 dark:text-white dark:border-brand-400 font-bold'
                 : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
             }`}
           >
-            <Box className={`w-3.5 h-3.5 ${activeTab === 'accessories' ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'}`} aria-hidden="true" />
+            <Box className={`w-3.5 h-3.5 ${activeTab === 'accessories' ? 'text-brand-600 dark:text-brand-400' : 'text-slate-500 dark:text-slate-400'}`} aria-hidden="true" />
             <span>Hardware Accessories</span>
             {installedCount(accessoryReport) !== null && (
               <span
                 title={`${installedCount(accessoryReport)} of ${accessoryReport?.options.length} accessories installed`}
-                className="ml-1 px-1.5 py-0.2 rounded-full text-xs font-bold bg-blue-100 dark:bg-slate-700 text-blue-800 dark:text-white border border-blue-200 dark:border-slate-600"
+                className="ml-1 px-1.5 py-0.2 rounded-full text-xs font-bold bg-brand-100 dark:bg-slate-700 text-brand-800 dark:text-white border border-brand-200 dark:border-slate-600"
               >
                 {installedCount(accessoryReport)}
               </span>
@@ -373,11 +373,11 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
             onClick={() => setActiveTab('details')}
             className={`flex items-center space-x-2 py-2.5 px-3 text-xs font-semibold border-b-2 transition -mb-px shrink-0 cursor-pointer ${
               activeTab === 'details'
-                ? 'border-blue-600 text-slate-900 dark:text-white dark:border-blue-400 font-bold'
+                ? 'border-brand-600 text-slate-900 dark:text-white dark:border-brand-400 font-bold'
                 : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
             }`}
           >
-            <Network className={`w-3.5 h-3.5 ${activeTab === 'details' ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'}`} aria-hidden="true" />
+            <Network className={`w-3.5 h-3.5 ${activeTab === 'details' ? 'text-brand-600 dark:text-brand-400' : 'text-slate-500 dark:text-slate-400'}`} aria-hidden="true" />
             <span>Queue Details</span>
           </button>
 
@@ -390,11 +390,11 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
             onClick={() => setActiveTab('driver')}
             className={`flex items-center space-x-2 py-2.5 px-3 text-xs font-semibold border-b-2 transition -mb-px shrink-0 cursor-pointer ${
               activeTab === 'driver'
-                ? 'border-blue-600 text-slate-900 dark:text-white dark:border-blue-400 font-bold'
+                ? 'border-brand-600 text-slate-900 dark:text-white dark:border-brand-400 font-bold'
                 : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
             }`}
           >
-            <Layers className={`w-3.5 h-3.5 ${activeTab === 'driver' ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'}`} aria-hidden="true" />
+            <Layers className={`w-3.5 h-3.5 ${activeTab === 'driver' ? 'text-brand-600 dark:text-brand-400' : 'text-slate-500 dark:text-slate-400'}`} aria-hidden="true" />
             <span>Swap Driver</span>
           </button>
 
@@ -407,11 +407,11 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
             onClick={() => setActiveTab('audit')}
             className={`flex items-center space-x-2 py-2.5 px-3 text-xs font-semibold border-b-2 transition -mb-px shrink-0 cursor-pointer ${
               activeTab === 'audit'
-                ? 'border-blue-600 text-slate-900 dark:text-white dark:border-blue-400 font-bold'
+                ? 'border-brand-600 text-slate-900 dark:text-white dark:border-brand-400 font-bold'
                 : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
             }`}
           >
-            <Cpu className={`w-3.5 h-3.5 ${activeTab === 'audit' ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'}`} aria-hidden="true" />
+            <Cpu className={`w-3.5 h-3.5 ${activeTab === 'audit' ? 'text-brand-600 dark:text-brand-400' : 'text-slate-500 dark:text-slate-400'}`} aria-hidden="true" />
             <span>Rosetta 2 &amp; Audit</span>
             {printer.arch_readiness?.rosetta_required && (
               <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" aria-hidden="true" />
@@ -433,7 +433,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
           <div
             role="status"
             aria-live="polite"
-            className="mx-6 mt-4 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs flex items-center space-x-2"
+            className="mx-6 mt-4 p-3 rounded-xl bg-brand-50 dark:bg-brand-950/50 border border-brand-200 dark:border-brand-800 text-brand-700 dark:text-brand-300 text-xs flex items-center space-x-2"
           >
             <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{successMessage}</span>
@@ -449,7 +449,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
         >
           {loading ? (
             <div className="flex flex-col items-center justify-center py-12 text-slate-500 dark:text-slate-400 space-y-2">
-              <Loader2 className="w-6 h-6 animate-spin text-blue-600" aria-hidden="true" />
+              <Loader2 className="w-6 h-6 animate-spin text-brand-600" aria-hidden="true" />
               <p className="text-xs">Inspecting PPD driver and hardware options...</p>
             </div>
           ) : activeTab === 'preferences' ? (
@@ -539,7 +539,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
                   value={detailsURI}
                   onChange={(e) => setDetailsURI(e.target.value)}
                   placeholder="socket://192.168.1.50:9100"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 font-mono focus:outline-none focus:ring-2 focus:ring-brand-600"
                 />
               </div>
 
@@ -556,7 +556,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
                   value={detailsDescription}
                   onChange={(e) => setDetailsDescription(e.target.value)}
                   placeholder="e.g. 2nd Floor Color Copier"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600"
                 />
               </div>
 
@@ -573,7 +573,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
                   value={detailsLocation}
                   onChange={(e) => setDetailsLocation(e.target.value)}
                   placeholder="e.g. Room 204"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600"
                 />
               </div>
 
@@ -583,7 +583,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
                     type="checkbox"
                     checked={detailsShared}
                     onChange={(e) => setDetailsShared(e.target.checked)}
-                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                    className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600 cursor-pointer"
                   />
                   <div>
                     <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
@@ -607,7 +607,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
                     </p>
                   </div>
                   {printer.is_default ? (
-                    <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300 border border-blue-200 dark:border-blue-800 shrink-0">
+                    <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-brand-100 text-brand-700 dark:bg-brand-950 dark:text-brand-300 border border-brand-200 dark:border-brand-800 shrink-0">
                       <Star className="w-3 h-3 fill-current" aria-hidden="true" />
                       <span>Current Default</span>
                     </span>
@@ -678,7 +678,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
                   }}
                   placeholder="Search installed drivers by make, model, or file..."
                   aria-label="Search installed drivers by make, model, or file"
-                  className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600"
                 />
               </div>
 
@@ -686,7 +686,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
               <div className="max-h-56 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800">
                 {loadingDrivers ? (
                   <div className="p-4 text-center text-xs text-slate-500 dark:text-slate-400 flex items-center justify-center space-x-2">
-                    <Loader2 className="w-4 h-4 animate-spin text-blue-500" aria-hidden="true" />
+                    <Loader2 className="w-4 h-4 animate-spin text-brand-600" aria-hidden="true" />
                     <span>Searching drivers...</span>
                   </div>
                 ) : driverCatalog.length === 0 ? (
@@ -704,7 +704,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
                         onClick={() => setSelectedDriver(d)}
                         className={`w-full text-left p-2.5 flex items-center justify-between text-xs transition cursor-pointer ${
                           isSelected
-                            ? 'bg-blue-50/80 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100'
+                            ? 'bg-brand-50/80 dark:bg-brand-950/40 text-brand-900 dark:text-brand-100'
                             : 'hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-300'
                         }`}
                       >
@@ -739,7 +739,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
               <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
                 <label
                   htmlFor={ppdFileInputId}
-                  className="border border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500 rounded-xl p-3 text-center flex items-center justify-center space-x-2 cursor-pointer transition bg-slate-50/50 dark:bg-slate-800/30"
+                  className="border border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-600 rounded-xl p-3 text-center flex items-center justify-center space-x-2 cursor-pointer transition bg-slate-50/50 dark:bg-slate-800/30"
                 >
                   <input
                     id={ppdFileInputId}
@@ -748,7 +748,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
                     onChange={handlePPDFileChange}
                     className="sr-only"
                   />
-                  <Upload className="w-4 h-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                  <Upload className="w-4 h-4 text-brand-600 dark:text-brand-400" aria-hidden="true" />
                   <span className="text-xs text-slate-700 dark:text-slate-300">
                     {uploadedPPD ? uploadedPPD.name : 'Or upload custom .ppd file'}
                   </span>
@@ -756,7 +756,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
 
                 {validatingPPD && (
                   <div className="p-2 text-center text-xs text-slate-500 dark:text-slate-400 flex items-center justify-center space-x-2">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-500" aria-hidden="true" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-brand-600" aria-hidden="true" />
                     <span>Validating PPD syntax...</span>
                   </div>
                 )}
@@ -766,14 +766,14 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
                     role={ppdValidation.valid ? 'status' : 'alert'}
                     className={`p-3 rounded-xl border text-xs space-y-1 ${
                       ppdValidation.valid
-                        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                        ? 'bg-brand-50 dark:bg-brand-950/40 border-brand-200 dark:border-brand-800 text-brand-900 dark:text-brand-200'
                         : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200'
                     }`}
                   >
                     <div className="flex items-center space-x-1.5 font-semibold">
                       {ppdValidation.valid ? (
                         <>
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                          <CheckCircle2 className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" aria-hidden="true" />
                           <span>Valid PPD: {ppdValidation.model}</span>
                         </>
                       ) : (
@@ -820,7 +820,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setActiveTab('driver')}
-                      className="shrink-0 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                      className="shrink-0 text-xs font-semibold text-brand-600 dark:text-brand-400 hover:underline cursor-pointer"
                     >
                       Swap Driver →
                     </button>
@@ -830,7 +830,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
                     className={`p-4 rounded-2xl border ${
                       audit.rosetta_required
                         ? 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800'
-                        : 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800'
+                        : 'bg-brand-50/80 dark:bg-brand-950/30 border-brand-200 dark:border-brand-800'
                     }`}
                   >
                     <div className="flex items-center space-x-3">
@@ -838,7 +838,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
                         className={`p-2.5 rounded-xl ${
                           audit.rosetta_required
                             ? 'bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300'
-                            : 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-brand-100 dark:bg-brand-900/60 text-brand-700 dark:text-brand-300'
                         }`}
                       >
                         <Cpu className="w-5 h-5" aria-hidden="true" />
@@ -927,7 +927,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
                 type="button"
                 onClick={handleSaveDetails}
                 disabled={saving}
-                className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 transition shadow-xs cursor-pointer"
+                className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 transition shadow-xs cursor-pointer"
               >
                 {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                 <span>Save Queue Details</span>
@@ -938,7 +938,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
                 type="button"
                 onClick={handleSwapDriver}
                 disabled={saving || (!selectedDriver && !uploadedPPD)}
-                className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 transition shadow-xs cursor-pointer"
+                className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 transition shadow-xs cursor-pointer"
               >
                 {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Layers className="w-3.5 h-3.5" />}
                 <span>Apply Driver Swap</span>
@@ -949,7 +949,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
                 type="button"
                 onClick={handleSaveOptions}
                 disabled={saving || loading}
-                className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 transition shadow-xs cursor-pointer"
+                className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 transition shadow-xs cursor-pointer"
               >
                 {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                 <span>Save Default Options</span>

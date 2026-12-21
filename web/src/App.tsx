@@ -298,7 +298,7 @@ export function App() {
           <div
             className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl shadow-lg border text-xs font-medium animate-fade-in ${
               toast.type === 'success'
-                ? 'bg-emerald-600 text-white border-emerald-500'
+                ? 'bg-brand-600 text-white border-brand-500'
                 : 'bg-rose-600 text-white border-rose-500'
             }`}
           >
@@ -398,7 +398,7 @@ export function App() {
           const tab = (active: boolean) =>
             `inline-flex items-center gap-2 pt-2 pb-2.5 text-[15px] font-semibold border-b-[3px] -mb-px transition-colors cursor-pointer whitespace-nowrap ${
               active
-                ? 'text-slate-900 dark:text-white border-blue-600 dark:border-blue-400'
+                ? 'text-slate-900 dark:text-white border-brand-600 dark:border-brand-400'
                 : 'text-slate-500 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-white'
             }`;
           const count = 'text-sm font-normal text-slate-500 dark:text-slate-400';
@@ -475,7 +475,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => setIsFleetAuditOpen(true)}
-                    className="font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+                    className="font-semibold text-brand-700 dark:text-brand-400 hover:underline cursor-pointer"
                   >
                     View the driver audit
                   </button>

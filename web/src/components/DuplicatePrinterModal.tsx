@@ -142,7 +142,7 @@ export const DuplicatePrinterModal: React.FC<DuplicatePrinterModalProps> = ({
   };
 
   const inputClass =
-    'w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500';
+    'w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 font-mono focus:outline-none focus:ring-2 focus:ring-brand-600';
 
   return (
     <DialogShell
@@ -155,7 +155,7 @@ export const DuplicatePrinterModal: React.FC<DuplicatePrinterModalProps> = ({
       panelClassName="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-5"
     >
         <div className="flex items-start space-x-4">
-          <div className="w-11 h-11 rounded-2xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-2xl bg-brand-50 dark:bg-brand-950/60 border border-brand-200 dark:border-brand-900/60 text-brand-600 dark:text-brand-400 flex items-center justify-center shrink-0">
             {result ? (
               <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
             ) : (
@@ -218,7 +218,7 @@ export const DuplicatePrinterModal: React.FC<DuplicatePrinterModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition shadow-xs cursor-pointer"
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 transition shadow-xs cursor-pointer"
               >
                 Done
               </button>
@@ -312,7 +312,7 @@ export const DuplicatePrinterModal: React.FC<DuplicatePrinterModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setUri(printer.uri)}
-                      className="font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                      className="font-semibold text-brand-600 dark:text-brand-400 hover:underline cursor-pointer"
                     >
                       Use the original address
                     </button>
@@ -359,7 +359,7 @@ export const DuplicatePrinterModal: React.FC<DuplicatePrinterModalProps> = ({
               <button
                 type="submit"
                 disabled={loading}
-                className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 transition shadow-xs cursor-pointer"
+                className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 transition shadow-xs cursor-pointer"
               >
                 {loading ? (
                   <>

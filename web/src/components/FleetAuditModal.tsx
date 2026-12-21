@@ -140,8 +140,8 @@ export const FleetAuditModal: React.FC<FleetAuditModalProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-xs text-emerald-900 dark:text-emerald-200 flex items-center space-x-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                <div className="p-3.5 rounded-xl bg-brand-50 dark:bg-brand-950/60 border border-brand-300 dark:border-brand-700 text-xs text-brand-900 dark:text-brand-200 flex items-center space-x-2">
+                  <CheckCircle2 className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" aria-hidden="true" />
                   <span>All queues are verified ready for an Apple Silicon world without Rosetta 2!</span>
                 </div>
               )}
@@ -189,7 +189,7 @@ export const FleetAuditModal: React.FC<FleetAuditModalProps> = ({
                               {isDriverless ? 'Driverless' : 'Universal'}
                             </span>
                           )}
-                          <span className="text-xs text-blue-600 dark:text-blue-400 font-semibold group-hover:underline">
+                          <span className="text-xs text-brand-600 dark:text-brand-400 font-semibold group-hover:underline">
                             Inspect →
                           </span>
                         </div>
