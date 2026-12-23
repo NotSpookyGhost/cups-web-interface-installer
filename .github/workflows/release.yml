@@ -1,0 +1,207 @@
+name: Release
+
+# Pushing a tag such as v0.2.1 on main:
+#   1. builds the UI and the universal macOS binary from a clean checkout and
+#      runs the tests;
+#   2. publishes a GitHub Release with cups-webui-macos.zip and its checksum;
+#   3. opens a pull request that commits the same binary and UI bundle to
+#      bin/cups-webui and internal/web/dist. Merging it updates the file that
+#      .../raw/main/bin/cups-webui serves.
+#
+# Running it by hand (Actions > Release > Run workflow) does step 1 only and
+# keeps the zip as a workflow artifact, to try a build without publishing it.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Work out the version
+        id: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version="${GITHUB_REF_NAME#v}"
+            if ! printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+              echo "::error::Tag $GITHUB_REF_NAME isn't a version such as v0.2.1 or v0.3.0-beta.1"
+              exit 1
+            fi
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+              echo "::error::Tag $GITHUB_REF_NAME isn't on main. Release only from main."
+              exit 1
+            fi
+          else
+            version="dev-${GITHUB_SHA::7}"
+          fi
+          case "$version" in *-*) prerelease=true ;; *) prerelease=false ;; esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install UI dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Build the UI and the universal binary
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          # The UI build rewrites the tracked internal/web/dist, so Go would
+          # record vcs.modified=true. Record no git info instead: the version
+          # names the tag (or dev-<commit>), which names the commit.
+          GOFLAGS: -buildvcs=false
+        run: make build VERSION="$VERSION"
+
+      - name: Test
+        run: go test ./...
+
+      - name: Check the binary
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          lipo bin/cups-webui -verify_arch arm64 x86_64
+          reported="$(bin/cups-webui version)"
+          if [ "$reported" != "cups-webui $VERSION" ]; then
+            echo "::error::The binary reports '$reported', expected 'cups-webui $VERSION'"
+            exit 1
+          fi
+
+      - name: Package
+        run: |
+          mkdir -p release/cups-webui
+          cp bin/cups-webui LICENSE THIRD_PARTY_NOTICES.md release/cups-webui/
+          cd release
+          zip -qrX cups-webui-macos.zip cups-webui
+          shasum -a 256 cups-webui-macos.zip > cups-webui-macos.zip.sha256
+          cat cups-webui-macos.zip.sha256
+          cd ..
+          # A tar keeps the binary's execute bit, which artifacts drop.
+          tar -cf bundle.tar bin/cups-webui internal/web/dist
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cups-webui-${{ steps.version.outputs.version }}
+          path: |
+            release/cups-webui-macos.zip
+            release/cups-webui-macos.zip.sha256
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref_type == 'tag'
+        with:
+          name: bundle
+          path: bundle.tar
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cups-webui-${{ needs.build.outputs.version }}
+          path: release
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+        run: |
+          repo="https://github.com/$GITHUB_REPOSITORY"
+          cat > notes.md <<EOF
+          ## Install
+
+          Install or upgrade, and start it now and at every login:
+
+              curl -fsSL $repo/raw/main/install.sh | sh
+
+          Or run it once without installing anything:
+
+              curl -fsSL $repo/raw/main/install.sh | sh -s run
+
+          Or download **cups-webui-macos.zip** below. The binary isn't notarized yet, so macOS blocks it after a browser download. Allow it with \`xattr -d com.apple.quarantine cups-webui\` in the unzipped folder.
+
+          EOF
+          flags=""
+          if [ "$PRERELEASE" = true ]; then flags="--prerelease"; fi
+          gh release create "$GITHUB_REF_NAME" release/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "cups-webui $VERSION" \
+            --notes-file notes.md \
+            --generate-notes \
+            --verify-tag \
+            $flags
+
+  update-bin:
+    needs: [build, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundle
+
+      - name: Open a pull request with the binary and UI bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          rm -rf internal/web/dist
+          tar -xf bundle.tar
+          rm bundle.tar
+          git add -A bin/cups-webui internal/web/dist
+          if git diff --cached --quiet; then
+            echo "bin/cups-webui and internal/web/dist on main already match $GITHUB_REF_NAME."
+            exit 0
+          fi
+          branch="build/release-$GITHUB_REF_NAME"
+          git switch -c "$branch"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "build: the $VERSION binary and UI bundle" \
+            -m "Built from $GITHUB_REF_NAME ($GITHUB_SHA) by the Release workflow. These are the same files as in the GitHub Release."
+          git push origin "$branch"
+          cat > body.md <<EOF
+          Commits the binary and UI bundle that the Release workflow built from \`$GITHUB_REF_NAME\` ($GITHUB_SHA), the same files as in the [$VERSION release]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME).
+
+          Merging this updates the file that \`raw/main/bin/cups-webui\` serves, which the PaperCut website links to.
+          EOF
+          gh pr create --base main --head "$branch" \
+            --title "build: the $VERSION binary and UI bundle" \
+            --body-file body.md

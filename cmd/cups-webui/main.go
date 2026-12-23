@@ -137,7 +137,7 @@ func runServer() {
 
 	fmt.Println()
 	fmt.Println("==================================================")
-	fmt.Printf("  🖨️  CUPS webui v%s\n", version.Version)
+	fmt.Printf("  🖨️  CUPS webui %s\n", version.Label())
 	fmt.Printf("  Serving at:    %s\n", targetURL)
 	fmt.Printf("  Session URL:   %s\n", browserURL)
 	if *mockMode {

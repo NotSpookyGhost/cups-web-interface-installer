@@ -30,7 +30,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             <PrinterIcon className="w-5 h-5" aria-hidden="true" />
           </div>
           <h1 className="text-lg font-semibold text-white truncate">Web interface for CUPS</h1>
-          {status?.app_version && <span className="hidden sm:inline text-xs text-slate-400">v{status.app_version}</span>}
+          {status?.app_version && (
+            <span className="hidden sm:inline text-xs text-slate-400">
+              {/^\d/.test(status.app_version) ? `v${status.app_version}` : status.app_version}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">

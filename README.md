@@ -148,6 +148,8 @@ make build-go
 cd web && npm install && npm run build
 ```
 
+A local build reports its version as `dev`. Releases are built by CI from a tag: see [docs/releasing.md](./docs/releasing.md).
+
 ### Running Tests
 Run the Go test suite:
 ```bash
