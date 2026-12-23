@@ -51,7 +51,7 @@ export const DeletePrinterModal: React.FC<DeletePrinterModalProps> = ({
           </div>
           <div className="flex-1 min-w-0">
             <h3 id={titleId} className="text-base font-bold text-slate-900 dark:text-white">
-              Delete Printer Queue
+              Delete print queue
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
               Are you sure you want to delete <span className="font-semibold text-slate-900 dark:text-slate-200">"{printer.name}"</span>?
@@ -98,7 +98,7 @@ export const DeletePrinterModal: React.FC<DeletePrinterModalProps> = ({
             ) : (
               <>
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Delete Queue</span>
+                <span>Delete queue</span>
               </>
             )}
           </button>

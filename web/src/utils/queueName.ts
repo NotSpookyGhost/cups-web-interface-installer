@@ -79,15 +79,23 @@ export function uniqueQueueName(base: string, existing: string[]): string {
 }
 
 /**
+ * The name print dialogs show for a queue: its description (printer-info),
+ * or the queue name when it has none.
+ */
+export function shownName(queue: { name: string; info?: string }): string {
+  return queue.info?.trim() || queue.name;
+}
+
+/**
  * The queues that print dialogs would show under the same name. CUPS lets
  * any number of queues share a shown name (a queue without one shows its
  * queue name), so this can find several, or none.
  */
 export function queuesShowingName(
-  shownName: string,
+  name: string,
   queues: { name: string; info: string }[],
 ): { name: string; info: string }[] {
-  const wanted = shownName.trim().toLowerCase();
+  const wanted = name.trim().toLowerCase();
   if (!wanted) return [];
-  return queues.filter((q) => (q.info.trim() || q.name).toLowerCase() === wanted);
+  return queues.filter((q) => shownName(q).toLowerCase() === wanted);
 }

@@ -107,7 +107,7 @@ export interface LiveScopeStatus {
 }
 
 interface LogsViewerProps {
-  /** Opens the CUPS Settings dialog, where debug logging is switched on or off. */
+  /** Opens the CUPS settings dialog, where debug logging is switched on or off. */
   onOpenServerSettings?: () => void;
   /** Opens the page on one queue's logs, as a printer's "View Logs" does. */
   initialPrinter?: string;
@@ -778,7 +778,7 @@ export const LogsViewer: React.FC<LogsViewerProps> = ({
                   <button
                     type="button"
                     onClick={onOpenServerSettings}
-                    aria-label={`Change the ${LOG_LEVEL_LABEL} in CUPS Settings`}
+                    aria-label={`Change the ${LOG_LEVEL_LABEL} in CUPS settings`}
                     // index.css gives buttons the display font outside any layer, which
                     // beats utility classes; this link should read as part of the sentence.
                     style={{ fontFamily: 'inherit' }}

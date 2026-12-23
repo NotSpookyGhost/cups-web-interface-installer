@@ -238,7 +238,7 @@ var diagnosticRules = []DiagnosticRule{
 		Remedies: []string{
 			"Check the owner and permissions of the file or folder named in the message: CUPS's own files and folders belong to root, group _lp.",
 			"Compare them with the same file on a Mac that works, and set the owner and group back to match.",
-			"If you edited cupsd.conf by hand, prefer changing settings in CUPS Settings, which keeps the file's permissions.",
+			"If you edited cupsd.conf by hand, prefer changing settings in CUPS settings, which keeps the file's permissions.",
 		},
 		Severity: "error",
 	},

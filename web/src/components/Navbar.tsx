@@ -1,5 +1,5 @@
 import React from 'react';
-import { Printer as PrinterIcon, RefreshCw, Moon, Sun, AlertTriangle } from 'lucide-react';
+import { Printer as PrinterIcon, RefreshCw, Moon, Sun } from 'lucide-react';
 import type { SystemStatus } from '../types/cups';
 
 interface NavbarProps {
@@ -9,7 +9,6 @@ interface NavbarProps {
   darkMode: boolean;
   onToggleDarkMode: () => void;
   onOpenFleetAudit?: () => void;
-  rosettaRiskCount?: number;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -19,7 +18,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   darkMode,
   onToggleDarkMode,
   onOpenFleetAudit,
-  rosettaRiskCount = 0,
 }) => {
   const iconButton =
     'p-2 rounded-md text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer';
@@ -53,16 +51,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               onClick={onOpenFleetAudit}
               title="Rosetta 2 & Apple Silicon Fleet Migration Audit"
-              className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium hover:bg-white/10 transition-colors cursor-pointer md:border-l md:border-slate-700 md:rounded-none md:pl-4 ${
-                rosettaRiskCount > 0 ? 'text-amber-400' : 'text-slate-300'
-              }`}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium text-slate-300 hover:bg-white/10 transition-colors cursor-pointer md:border-l md:border-slate-700 md:rounded-none md:pl-4"
             >
-              {rosettaRiskCount > 0 && <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
-              <span>
-                {rosettaRiskCount > 0
-                  ? `${rosettaRiskCount} ${rosettaRiskCount === 1 ? 'driver needs' : 'drivers need'} Rosetta`
-                  : 'Rosetta audit'}
-              </span>
+              {/* The Print queues box warns about queues that need Rosetta 2; this only opens the audit. */}
+              <span>Rosetta audit</span>
             </button>
           )}
 
