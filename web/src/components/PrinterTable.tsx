@@ -9,6 +9,7 @@ import {
   Copy,
   CheckCircle2,
   AlertTriangle,
+  AlertCircle,
   RefreshCw,
   Plus,
   Layers,
@@ -19,6 +20,8 @@ import {
 import type { Printer } from '../types/cups';
 import type { ConfigModalTab } from './PrinterConfigModal';
 import { formatAlert } from '../utils/format';
+import { shownName } from '../utils/queueName';
+import { isShownAlert, matchesIssueFilter, type IssueFilter } from '../utils/queueIssues';
 import {
   SearchField,
   TableToolbar,
@@ -42,6 +45,9 @@ interface PrinterTableProps {
   onPrintTestPage: (name: string) => Promise<void>;
   /** Opens the Logs page on this queue's entries. */
   onViewLogs: (printer: Printer) => void;
+  /** The kind of issue a line of the Print queues box narrowed the list to, if any. */
+  issueFilter?: IssueFilter | null;
+  onClearIssueFilter?: () => void;
 }
 
 // Where the open "More options" menu sits in the window.
@@ -66,6 +72,8 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
   onOpenServerSettings,
   onPrintTestPage,
   onViewLogs,
+  issueFilter,
+  onClearIssueFilter,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeKebab, setActiveKebab] = useState<string | null>(null);
@@ -189,6 +197,7 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
   };
 
   const filteredPrinters = printers
+    .filter((p) => !issueFilter || matchesIssueFilter(p, issueFilter))
     .filter((p) => {
       const q = searchQuery.toLowerCase();
       return (
@@ -200,7 +209,12 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
         (p.arch_readiness?.driver_model && p.arch_readiness.driver_model.toLowerCase().includes(q))
       );
     })
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+    // In the order of the names users see; queues that show the same name follow their queue names.
+    .sort(
+      (a, b) =>
+        shownName(a).localeCompare(shownName(b), undefined, { sensitivity: 'base' }) ||
+        a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+    );
 
   const isEnabledSince = (msg?: string) => {
     if (!msg) return false;
@@ -244,7 +258,7 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
 
   // Status is shown as a dot and a word. Green means healthy; red means the queue needs attention.
   const getStateBadge = (state: string) => {
-    const healthy = 'bg-blue-600 dark:bg-blue-400';
+    const healthy = 'bg-brand-600 dark:bg-brand-400';
     const problem = 'bg-red-600 dark:bg-red-400';
     switch (state) {
       case 'idle':
@@ -273,7 +287,7 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
       case 'rosetta_dependent':
         return (
           <span className="inline-flex flex-col items-start text-left">
-            <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-600 dark:text-amber-400 group-hover:underline">
+            <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-700 dark:text-amber-400 group-hover:underline">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
               <span>Intel only</span>
             </span>
@@ -285,8 +299,9 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
       case 'missing_binary':
       default:
         return (
-          <span className="text-sm font-semibold text-red-600 dark:text-red-400 group-hover:underline">
-            {label || 'Missing binary'}
+          <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-red-600 dark:text-red-400 group-hover:underline">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{label || 'Missing binary'}</span>
           </span>
         );
     }
@@ -313,7 +328,7 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                 className={toolbarButtonClass}
                 title="Configure CUPS daemon parameters (cupsctl)"
               >
-                CUPS Settings
+                CUPS settings
               </button>
               <button
                 type="button"
@@ -322,16 +337,32 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                 title="Create a new CUPS printer queue"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>Add Printer Queue</span>
+                <span>Add print queue</span>
               </button>
             </>
           }
         />
+        {issueFilter && (
+          <p className="px-4 sm:px-5 py-2.5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 text-[13px] text-slate-600 dark:text-slate-300">
+            Showing{' '}
+            <strong className="font-semibold text-slate-900 dark:text-white">
+              {printers.filter((p) => matchesIssueFilter(p, issueFilter)).length} of {printers.length}
+            </strong>{' '}
+            queues {issueFilter.description}.{' '}
+            <button
+              type="button"
+              onClick={onClearIssueFilter}
+              className="font-semibold text-brand-700 dark:text-brand-400 hover:underline cursor-pointer"
+            >
+              Show all
+            </button>
+          </p>
+        )}
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-900/60 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-slate-700">
-                <th className="py-3 px-4 sm:px-5">Queue</th>
+                <th className="py-3 px-4 sm:px-5">Printer</th>
                 <th className="hidden sm:table-cell py-3 px-4">Status</th>
                 <th className="hidden xl:table-cell py-3 px-4">Driver</th>
                 <th className="hidden lg:table-cell py-3 px-4">Location &amp; Connection</th>
@@ -344,35 +375,52 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-500 dark:text-slate-400">
                     <PrinterIcon className="w-8 h-8 mx-auto mb-2 opacity-40" aria-hidden="true" />
-                    <p className="font-semibold text-sm text-slate-900 dark:text-white">
-                      No matching printers found
-                    </p>
-                    <p className="text-xs mt-0.5">
-                      Try adjusting your search query or clear the filter.
-                    </p>
+                    {printers.length === 0 ? (
+                      <>
+                        <p className="font-semibold text-sm text-slate-900 dark:text-white">No print queues yet</p>
+                        <p className="text-[13px] mt-0.5">Add print queue sets one up for a printer.</p>
+                      </>
+                    ) : issueFilter && !searchQuery.trim() ? (
+                      // The issue was fixed after the list was narrowed to it.
+                      <p className="font-semibold text-sm text-slate-900 dark:text-white">
+                        No queues {issueFilter.description} now
+                      </p>
+                    ) : (
+                      <>
+                        <p className="font-semibold text-sm text-slate-900 dark:text-white">
+                          No printers match “{searchQuery.trim()}”
+                        </p>
+                        <p className="text-[13px] mt-0.5">Search by name, queue name, driver, location or address.</p>
+                      </>
+                    )}
                   </td>
                 </tr>
               ) : (
                 filteredPrinters.map((printer) => {
                   const stateStyle = getStateBadge(printer.state);
                   const isMenuOpen = activeKebab === printer.name;
+                  const shown = shownName(printer);
+                  // "Paused" is already in the Status column, so it isn't repeated under the name.
+                  const alerts = (printer.alerts ?? []).filter(isShownAlert);
+                  // Names this row in labels; the queue name tells apart queues that show the same name.
+                  const rowLabel = shown !== printer.name ? `${shown} (${printer.name})` : shown;
 
                   return (
                     <tr
                       key={printer.name}
                       className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50 transition-colors"
                     >
-                      {/* Queue / Printer Name Column: takes the remaining width and truncates,
-                          so long queue names never push the Actions column out of view */}
+                      {/* Printer column: the name users see, with the queue name under it. It takes the
+                          remaining width and truncates, so long names never push Actions out of view */}
                       <td className="py-3 px-4 sm:px-5 w-full max-w-0 align-top">
                         <div className="flex items-center space-x-3 min-w-[11rem]">
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center space-x-2 flex-wrap gap-y-1">
                               <span
-                                className="font-semibold text-[15px] font-[family-name:var(--font-display)] text-slate-900 dark:text-white truncate min-w-0 max-w-full"
-                                title={printer.name}
+                                className="font-semibold text-[15px] leading-5 font-[family-name:var(--font-display)] text-slate-900 dark:text-white truncate min-w-0 max-w-full"
+                                title={shown}
                               >
-                                {printer.name}
+                                {shown}
                               </span>
 
                               {/* Compact Status Indicator for screens where Status column is hidden (< sm) */}
@@ -384,40 +432,52 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                               </span>
 
                               {printer.is_default && (
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded-sm text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shrink-0">
+                                <span className="inline-flex items-center px-1.5 py-px rounded-sm text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shrink-0">
                                   Default
                                 </span>
                               )}
 
                               {printer.is_class && (
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded-sm text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shrink-0">
+                                <span className="inline-flex items-center px-1.5 py-px rounded-sm text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shrink-0">
                                   Pool
                                 </span>
                               )}
                             </div>
 
+                            {/* The queue name, on every row so the list reads the same throughout */}
                             <p
-                              className="text-[13px] text-slate-500 dark:text-slate-400 truncate"
-                              title={printer.info || printer.name}
+                              className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate"
+                              title={`Queue name: ${printer.name}`}
                             >
-                              {printer.info || printer.name}
+                              {printer.name}
                             </p>
 
-                            {/* Alerts as one line of text: red for errors, orange for warnings */}
-                            {printer.alerts && printer.alerts.length > 0 && (
-                              <p className="text-[13px] mt-0.5 truncate">
-                                {printer.alerts.map((alert, index) => {
+                            {/* Alerts on one line. Each has a shape as well as a colour: a circle
+                                for errors (red), a triangle for warnings (amber), none for others */}
+                            {alerts.length > 0 && (
+                              <p
+                                className="text-[13px] mt-0.5 truncate"
+                                title={alerts.map((a) => formatAlert(a).label).join(' · ')}
+                              >
+                                {alerts.map((alert, index) => {
                                   const { label, severity } = formatAlert(alert);
+                                  const Icon =
+                                    severity === 'error' ? AlertCircle : severity === 'warning' ? AlertTriangle : null;
                                   return (
                                     <span
                                       key={alert}
                                       className={
                                         severity === 'error'
                                           ? 'text-red-600 dark:text-red-400'
-                                          : 'text-amber-600 dark:text-amber-400'
+                                          : severity === 'warning'
+                                            ? 'text-amber-700 dark:text-amber-400'
+                                            : 'text-slate-500 dark:text-slate-400'
                                       }
                                     >
                                       {index > 0 && <span className="text-slate-400"> · </span>}
+                                      {Icon && (
+                                        <Icon className="inline w-3.5 h-3.5 mr-1 -mt-0.5 align-middle" aria-hidden="true" />
+                                      )}
                                       {label}
                                     </span>
                                   );
@@ -437,10 +497,11 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
 
                         {printer.diagnostic && (
                           <p
-                            className="ml-4 text-[13px] text-red-600 dark:text-red-400 truncate max-w-[170px]"
+                            className="ml-4 flex items-center gap-1 text-[13px] text-red-600 dark:text-red-400 max-w-[190px]"
                             title={`${printer.diagnostic.title}: ${printer.diagnostic.explanation}`}
                           >
-                            {printer.diagnostic.title}
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span className="truncate">{printer.diagnostic.title}</span>
                           </p>
                         )}
 
@@ -459,7 +520,7 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                         <button
                           type="button"
                           onClick={() => onConfigure(printer, 'audit')}
-                          className="group inline-flex items-center space-x-1 hover:opacity-85 transition cursor-pointer"
+                          className="group flex items-center text-left hover:opacity-85 transition cursor-pointer"
                           title="Click to view Mach-O architecture & driver audit"
                         >
                           {getArchBadge(printer)}
@@ -496,7 +557,7 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                       </td>
 
                       {/* Actions Column: Always visible */}
-                      <td className="py-2.5 px-4 sm:px-5 text-right whitespace-nowrap align-top">
+                      <td className="py-1.5 px-4 sm:px-5 text-right whitespace-nowrap align-top">
                         <div className="inline-flex items-center space-x-2">
                           {/* Inline Pause / Resume Toggle */}
                           <button
@@ -505,8 +566,8 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                             disabled={actionLoading === printer.name}
                             className={`inline-flex items-center justify-center h-8 min-w-[4.5rem] px-3 rounded-md text-[13px] font-semibold transition-colors cursor-pointer ${
                               printer.state === 'stopped'
-                                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 hover:border-blue-600 dark:hover:border-blue-400'
-                                : 'text-blue-700 dark:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-700/60'
+                                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 hover:border-brand-600 dark:hover:border-brand-400'
+                                : 'text-brand-700 dark:text-brand-400 hover:bg-slate-100 dark:hover:bg-slate-700/60'
                             }`}
                             title={printer.state === 'stopped' ? 'Resume printer queue' : 'Pause printer queue'}
                           >
@@ -521,7 +582,7 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                               className="p-2 rounded-md text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
                               id={`queue-actions-${encodeURIComponent(printer.name)}`}
                               title="More options"
-                              aria-label={`More options for ${printer.name}`}
+                              aria-label={`More options for ${rowLabel}`}
                               aria-haspopup="menu"
                               aria-expanded={isMenuOpen}
                             >
@@ -535,7 +596,7 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                               <div
                                 ref={popoverRef}
                                 role="menu"
-                                aria-label={`Actions for ${printer.name}`}
+                                aria-label={`Actions for ${rowLabel}`}
                                 onKeyDown={handleMenuKeyDown}
                                 // Choosing an item puts focus back on the ⋮ button before the item
                                 // runs, so a dialog it opens returns focus there when it closes.
@@ -555,12 +616,15 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                                 className="fixed w-52 overflow-y-auto text-left rounded-2xl shadow-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 py-1.5 z-40"
                               >
                                 <div className="px-3 py-1.5 border-b border-slate-100 dark:border-slate-700 mb-1">
-                                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">
-                                    Queue: {printer.name}
+                                  <p className="text-[13px] font-semibold text-slate-900 dark:text-white truncate" title={shown}>
+                                    {shown}
+                                  </p>
+                                  <p className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate" title={printer.name}>
+                                    {printer.name}
                                   </p>
                                 </div>
 
-                                {/* Print Test Page Option */}
+                                {/* Print test page */}
                                 <button
                                   type="button"
                                   role="menuitem"
@@ -570,8 +634,8 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                                   }}
                                   className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/70 flex items-center space-x-2.5 transition cursor-pointer"
                                 >
-                                  <FileText className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-                                  <span>Print Test Page</span>
+                                  <FileText className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                                  <span>Print test page</span>
                                 </button>
 
                                 {/* View Logs: the Logs page narrowed to this queue */}
@@ -585,10 +649,10 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                                   className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/70 flex items-center space-x-2.5 transition cursor-pointer"
                                 >
                                   <ScrollText className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
-                                  <span>View Logs</span>
+                                  <span>View logs</span>
                                 </button>
 
-                                {/* Default Options */}
+                                {/* Default options */}
                                 <button
                                   type="button"
                                   role="menuitem"
@@ -599,7 +663,7 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                                   className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/70 flex items-center space-x-2.5 transition cursor-pointer"
                                 >
                                   <Sliders className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
-                                  <span>Default Options...</span>
+                                  <span>Default options...</span>
                                 </button>
 
                                 {/* Queue Details Option */}
@@ -613,7 +677,7 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                                   className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/70 flex items-center space-x-2.5 transition cursor-pointer"
                                 >
                                   <Network className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
-                                  <span>Queue Details &amp; URI...</span>
+                                  <span>Queue details &amp; URI...</span>
                                 </button>
 
                                 {/* Swap Driver Option */}
@@ -627,10 +691,10 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                                   className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/70 flex items-center space-x-2.5 transition cursor-pointer"
                                 >
                                   <Layers className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
-                                  <span>Swap Driver / PPD...</span>
+                                  <span>Swap driver / PPD...</span>
                                 </button>
 
-                                {/* Make Default Option */}
+                                {/* Make default */}
                                 {!printer.is_default ? (
                                   <button
                                     type="button"
@@ -638,13 +702,13 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                                     onClick={() => handleMakeDefault(printer)}
                                     className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/70 flex items-center space-x-2.5 transition cursor-pointer"
                                   >
-                                    <Star className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
-                                    <span>Make Default</span>
+                                    <Star className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                                    <span>Make default</span>
                                   </button>
                                 ) : (
                                   <div className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-500 dark:text-slate-400 flex items-center space-x-2.5 cursor-default">
-                                    <CheckCircle2 className="w-3.5 h-3.5 text-blue-500" aria-hidden="true" />
-                                    <span>Current Default</span>
+                                    <CheckCircle2 className="w-3.5 h-3.5 text-brand-600" aria-hidden="true" />
+                                    <span>Current default</span>
                                   </div>
                                 )}
 
@@ -654,16 +718,16 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                                     type="button"
                                     role="menuitem"
                                     onClick={() => handlePurge(printer)}
-                                    className="w-full text-left px-3.5 py-2 text-xs font-medium text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 flex items-center space-x-2.5 transition cursor-pointer"
+                                    className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/70 flex items-center space-x-2.5 transition cursor-pointer"
                                   >
-                                    <RefreshCw className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
-                                    <span>Purge All Jobs ({printer.queued_jobs_count})</span>
+                                    <RefreshCw className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                                    <span>Purge all jobs ({printer.queued_jobs_count})</span>
                                   </button>
                                 )}
 
                                 <div className="border-t border-slate-100 dark:border-slate-700 my-1" />
 
-                                {/* Duplicate Queue Option (classes can't be duplicated) */}
+                                {/* Duplicate queue (classes can't be duplicated) */}
                                 {!printer.is_class && (
                                   <button
                                     type="button"
@@ -675,11 +739,11 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                                     className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/70 flex items-center space-x-2.5 transition cursor-pointer"
                                   >
                                     <Copy className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
-                                    <span>Duplicate Queue...</span>
+                                    <span>Duplicate queue...</span>
                                   </button>
                                 )}
 
-                                {/* Delete Queue Option */}
+                                {/* Delete queue */}
                                 <button
                                   type="button"
                                   role="menuitem"
@@ -690,7 +754,7 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                                   className="w-full text-left px-3.5 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center space-x-2.5 transition cursor-pointer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" aria-hidden="true" />
-                                  <span>Delete Queue...</span>
+                                  <span>Delete queue...</span>
                                 </button>
                               </div>,
                               document.body

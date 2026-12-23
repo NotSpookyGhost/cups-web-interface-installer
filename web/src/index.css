@@ -16,10 +16,12 @@
  *  - Everything else is neutral grey.
  *  - 3px corners, 1px borders, no drop shadows on panels.
  *
- * Tailwind's colour scales are remapped here so that every component follows
- * the palette: "blue" and "emerald" are the brand green, "amber" is attention
- * orange, "red" and "rose" are the problem red, and the decorative hues
- * (indigo, purple, sky) resolve to neutral greys.
+ * The accent is its own scale, "brand" (bg-brand-600, text-brand-400 and so on),
+ * so class names say the colour they show. Tailwind's own blue and emerald are
+ * left alone: don't use them. Other scales are remapped here so every component
+ * follows the palette: "amber" is attention orange, "red" and "rose" are the
+ * problem red, and the decorative hues (indigo, purple, sky) resolve to neutral
+ * greys.
  */
 @theme {
   --font-sans: "Source Sans 3", "Source Sans Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
@@ -57,29 +59,6 @@
   --color-brand-900: #0a4b17;
   --color-brand-950: #062f10;
 
-  --color-blue-50: var(--color-brand-50);
-  --color-blue-100: var(--color-brand-100);
-  --color-blue-200: var(--color-brand-200);
-  --color-blue-300: var(--color-brand-300);
-  --color-blue-400: var(--color-brand-400);
-  --color-blue-500: var(--color-brand-600);
-  --color-blue-600: var(--color-brand-600);
-  --color-blue-700: var(--color-brand-700);
-  --color-blue-800: var(--color-brand-800);
-  --color-blue-900: var(--color-brand-900);
-  --color-blue-950: var(--color-brand-950);
-
-  --color-emerald-50: var(--color-brand-50);
-  --color-emerald-100: var(--color-brand-100);
-  --color-emerald-200: var(--color-brand-200);
-  --color-emerald-300: var(--color-brand-300);
-  --color-emerald-400: var(--color-brand-400);
-  --color-emerald-500: var(--color-brand-500);
-  --color-emerald-600: var(--color-brand-600);
-  --color-emerald-700: var(--color-brand-700);
-  --color-emerald-800: var(--color-brand-800);
-  --color-emerald-900: var(--color-brand-900);
-  --color-emerald-950: var(--color-brand-950);
 
   /* Attention orange */
   --color-amber-50: #fdf3e7;

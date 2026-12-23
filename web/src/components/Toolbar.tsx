@@ -20,13 +20,15 @@ interface TableToolbarProps {
   actions?: React.ReactNode;
   /** An optional second line under the controls. */
   children?: React.ReactNode;
+  /** Lets the filters and search take the free width, for a search field with `grow`. */
+  growSearch?: boolean;
 }
 
-export const TableToolbar: React.FC<TableToolbarProps> = ({ filters, search, actions, children }) => (
+export const TableToolbar: React.FC<TableToolbarProps> = ({ filters, search, actions, children, growSearch }) => (
   <div className="px-4 py-3 space-y-3 border-b border-slate-200 dark:border-slate-700">
     {/* Top-aligned: if the filters wrap onto two rows, the actions stay on the first. */}
     <div className="flex flex-col lg:flex-row lg:items-start gap-3">
-      <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-wrap">
+      <div className={`flex flex-col sm:flex-row sm:items-center gap-3 flex-wrap ${growSearch ? 'lg:flex-1 min-w-0' : ''}`}>
         {filters}
         {search}
       </div>
@@ -44,11 +46,13 @@ interface SearchFieldProps {
   onChange: (value: string) => void;
   placeholder: string;
   maxLength?: number;
+  /** Takes the free width of the row instead of a fixed one. */
+  grow?: boolean;
 }
 
 /** The search field all tables share: same size, style and clear button. */
-export const SearchField: React.FC<SearchFieldProps> = ({ id, label, value, onChange, placeholder, maxLength }) => (
-  <div className="relative w-full sm:w-72">
+export const SearchField: React.FC<SearchFieldProps> = ({ id, label, value, onChange, placeholder, maxLength, grow }) => (
+  <div className={`relative w-full ${grow ? 'sm:flex-1 sm:min-w-56' : 'sm:w-72'}`}>
     <label htmlFor={id} className="sr-only">
       {label}
     </label>
@@ -63,7 +67,7 @@ export const SearchField: React.FC<SearchFieldProps> = ({ id, label, value, onCh
       onChange={(e) => onChange(e.target.value)}
       maxLength={maxLength}
       placeholder={placeholder}
-      className="w-full h-9 pl-9 pr-8 rounded-lg text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 [&::-webkit-search-cancel-button]:appearance-none"
+      className="w-full h-9 pl-9 pr-8 rounded-lg text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600 [&::-webkit-search-cancel-button]:appearance-none"
     />
     {value && (
       <button
@@ -91,7 +95,7 @@ const TONES: Record<NonNullable<SegmentOption<string>['tone']>, string> = {
   neutral: 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200',
   error: 'bg-red-100 dark:bg-red-950 text-red-800 dark:text-red-300',
   warning: 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300',
-  info: 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300',
+  info: 'bg-brand-100 dark:bg-brand-950 text-brand-800 dark:text-brand-300',
 };
 
 interface SegmentedControlProps<K extends string> {
@@ -156,7 +160,7 @@ export const toolbarButtonClass =
 
 /** Primary toolbar button, for the one main action of a table. */
 export const toolbarPrimaryButtonClass =
-  'inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer whitespace-nowrap';
+  'inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white transition-colors cursor-pointer whitespace-nowrap';
 
 /** The card every table sits in, with its toolbar at the top. */
 export const tableCardClass =

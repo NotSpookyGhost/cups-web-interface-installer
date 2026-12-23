@@ -173,7 +173,7 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
             </div>
             <div>
               <h3 id={titleId} className="text-base font-bold text-slate-900 dark:text-white">
-                CUPS Server Settings
+                CUPS settings
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Settings for the CUPS print service on this computer
@@ -208,10 +208,10 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
               <div
                 role="status"
                 aria-live="polite"
-                className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900/60 flex items-center space-x-2.5"
+                className="p-3.5 rounded-xl bg-brand-50 dark:bg-brand-950/50 border border-brand-200 dark:border-brand-900/60 flex items-center space-x-2.5"
               >
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
-                <p className="text-xs text-emerald-800 dark:text-emerald-300 font-medium">
+                <CheckCircle2 className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" aria-hidden="true" />
+                <p className="text-xs text-brand-800 dark:text-brand-300 font-medium">
                   Changes applied.
                 </p>
               </div>
@@ -219,7 +219,7 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
 
             {loading ? (
               <div className="py-12 flex flex-col items-center justify-center space-y-3">
-                <Loader2 className="w-7 h-7 animate-spin text-blue-600" aria-hidden="true" />
+                <Loader2 className="w-7 h-7 animate-spin text-brand-600" aria-hidden="true" />
                 <p className="text-xs text-slate-500 dark:text-slate-400">Querying CUPS daemon via cupsctl...</p>
               </div>
             ) : settings && (
@@ -249,7 +249,7 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
                     onChange={(e) =>
                       setSettings({ ...settings, share_printers: e.target.checked })
                     }
-                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 mt-0.5 cursor-pointer"
+                    className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600 mt-0.5 cursor-pointer"
                   />
                 </div>
 
@@ -278,7 +278,7 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
                     onChange={(e) =>
                       setSettings({ ...settings, remote_printers: e.target.checked })
                     }
-                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 mt-0.5 cursor-pointer"
+                    className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600 mt-0.5 cursor-pointer"
                   />
                 </div>
 
@@ -326,8 +326,8 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
                 </div>
 
                 {/* PaperCut Info Callout */}
-                <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-900/40 text-xs leading-[18px] text-blue-800 dark:text-blue-300 [&_code]:text-[0.9em] flex items-start space-x-2">
-                  <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-px" aria-hidden="true" />
+                <div className="p-3 rounded-xl bg-brand-50/70 dark:bg-brand-950/30 border border-brand-200/60 dark:border-brand-900/40 text-xs leading-[18px] text-brand-800 dark:text-brand-300 [&_code]:text-[0.9em] flex items-start space-x-2">
+                  <ShieldCheck className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0 mt-px" aria-hidden="true" />
                   <span>
                     Changes are applied to the live daemon instantly via <code>cupsctl</code> and survive service reloads.
                   </span>
@@ -367,7 +367,7 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
                     type="checkbox"
                     checked={startAtLogin}
                     onChange={(e) => setStartAtLogin(e.target.checked)}
-                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 mt-0.5 cursor-pointer"
+                    className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600 mt-0.5 cursor-pointer"
                   />
                 </div>
               </section>
@@ -386,7 +386,7 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
             <button
               type="submit"
               disabled={saving || loading || !hasChanges}
-              className="inline-flex items-center space-x-1.5 h-9 px-4 rounded-lg text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center space-x-1.5 h-9 px-4 rounded-lg text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition disabled:opacity-50 cursor-pointer"
             >
               {saving ? (
                 <>

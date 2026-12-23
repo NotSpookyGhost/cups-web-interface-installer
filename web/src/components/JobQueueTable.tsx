@@ -95,10 +95,10 @@ export const JobQueueTable: React.FC<JobQueueTableProps> = ({
     }
 
     const states: Record<string, { label: string; dot: string }> = {
-      processing: { label: 'Printing', dot: 'bg-blue-600 dark:bg-blue-400 animate-pulse' },
+      processing: { label: 'Printing', dot: 'bg-brand-600 dark:bg-brand-400 animate-pulse' },
       pending: { label: 'Queued', dot: 'bg-slate-400' },
       held: { label: 'Held', dot: 'bg-amber-500 dark:bg-amber-400' },
-      completed: { label: 'Completed', dot: 'bg-blue-600 dark:bg-blue-400' },
+      completed: { label: 'Completed', dot: 'bg-brand-600 dark:bg-brand-400' },
       cancelled: { label: 'Cancelled', dot: 'bg-slate-400' },
     };
     const state = states[job.state] || { label: job.state, dot: 'bg-slate-400' };
@@ -221,7 +221,7 @@ export const JobQueueTable: React.FC<JobQueueTableProps> = ({
                             <button
                               onClick={() => handleRelease(job.id)}
                               disabled={busyJobId === job.id}
-                              className="inline-flex items-center justify-center h-8 px-3 rounded-md text-[13px] font-semibold text-blue-700 dark:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition-colors cursor-pointer disabled:opacity-50"
+                              className="inline-flex items-center justify-center h-8 px-3 rounded-md text-[13px] font-semibold text-brand-700 dark:text-brand-400 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition-colors cursor-pointer disabled:opacity-50"
                               title="Resume printing this held job"
                             >
                               <span>{busyJobId === job.id ? 'Resuming...' : 'Release'}</span>
@@ -230,7 +230,7 @@ export const JobQueueTable: React.FC<JobQueueTableProps> = ({
                             <button
                               onClick={() => handleHold(job.id)}
                               disabled={busyJobId === job.id}
-                              className="inline-flex items-center justify-center h-8 px-3 rounded-md text-[13px] font-semibold text-blue-700 dark:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition-colors cursor-pointer disabled:opacity-50"
+                              className="inline-flex items-center justify-center h-8 px-3 rounded-md text-[13px] font-semibold text-brand-700 dark:text-brand-400 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition-colors cursor-pointer disabled:opacity-50"
                               title="Hold this job indefinitely"
                             >
                               <span>{busyJobId === job.id ? 'Holding...' : 'Hold'}</span>
@@ -250,7 +250,7 @@ export const JobQueueTable: React.FC<JobQueueTableProps> = ({
                         <button
                           onClick={() => handleRestart(job.id)}
                           disabled={busyJobId === job.id}
-                          className="inline-flex items-center justify-center h-8 px-3 rounded-md text-[13px] font-semibold text-blue-700 dark:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition-colors cursor-pointer disabled:opacity-50"
+                          className="inline-flex items-center justify-center h-8 px-3 rounded-md text-[13px] font-semibold text-brand-700 dark:text-brand-400 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition-colors cursor-pointer disabled:opacity-50"
                           title="Reprint / Restart this job"
                         >
                           <span>{busyJobId === job.id ? 'Restarting...' : 'Reprint'}</span>

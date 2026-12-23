@@ -676,8 +676,9 @@ func TestGetSystemLogs(t *testing.T) {
 	}
 }
 
-// The counts must not depend on the level tab or the line limit: that was the
-// bug where "Issues Only" showed 100 errors and "All Levels" showed 1.
+// The level counts must not depend on the level filter or the line limit:
+// that was the bug where "Issues Only" showed 100 errors and "All Levels"
+// showed 1. The causes follow the level filter, as the list does.
 func TestSystemLogsSummaryIgnoresFilterAndLimit(t *testing.T) {
 	srv, _ := setupTestServer()
 	want := getLogs(t, srv, "lines=1000&level=all").Summary
@@ -692,11 +693,22 @@ func TestSystemLogsSummaryIgnoresFilterAndLimit(t *testing.T) {
 		"lines=50&level=info",
 		"lines=50&level=debug",
 	} {
-		got := getLogs(t, srv, q).Summary
-		if got.Errors != want.Errors || got.Warnings != want.Warnings || got.Info != want.Info ||
-			got.Total != want.Total || len(got.Categories) != len(want.Categories) {
-			t.Errorf("%s: summary %d errors/%d warnings/%d causes, want %d/%d/%d",
-				q, got.Errors, got.Warnings, len(got.Categories), want.Errors, want.Warnings, len(want.Categories))
+		res := getLogs(t, srv, q)
+		got := res.Summary
+		if got.Errors != want.Errors || got.Warnings != want.Warnings || got.Info != want.Info || got.Total != want.Total {
+			t.Errorf("%s: summary %d errors/%d warnings/%d info, want %d/%d/%d",
+				q, got.Errors, got.Warnings, got.Info, want.Errors, want.Warnings, want.Info)
+		}
+		// Every cause counts lines the list could show: none at another level.
+		causeLines := 0
+		for _, c := range got.Categories {
+			causeLines += c.Count
+		}
+		if causeLines > res.Matched {
+			t.Errorf("%s: causes count %d lines, but only %d match the level", q, causeLines, res.Matched)
+		}
+		if strings.Contains(q, "level=all") && len(got.Categories) != len(want.Categories) {
+			t.Errorf("%s: %d causes, want all %d", q, len(got.Categories), len(want.Categories))
 		}
 	}
 	if want.Hours != 24 {
@@ -1553,6 +1565,25 @@ func TestDuplicatePrinter(t *testing.T) {
 		t.Errorf("source description changed: %+v", p)
 	}
 
+	// 2c. Duplicate with its own location and sharing; left out, they follow the source
+	w = do("POST", "/api/v1/printers/"+source+"/duplicate", `{"new_name":"Office_Level3","location":"  Building B, level 3  ","shared":`+fmt.Sprint(!before.IsShared)+`}`)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("expected 201 with a location, got %d: %s", w.Code, w.Body.String())
+	}
+	if p := get("Office_Level3"); p.Location != "Building B, level 3" || p.IsShared == before.IsShared || p.Info != before.Info {
+		t.Errorf("copy with its own location and sharing: %+v", p)
+	}
+	if p := get(source); p.Location != before.Location || p.IsShared != before.IsShared {
+		t.Errorf("source location or sharing changed: %+v", p)
+	}
+	w = do("POST", "/api/v1/printers/"+source+"/duplicate", `{"new_name":"Office_NoLocation","location":""}`)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("expected 201 with an empty location, got %d: %s", w.Code, w.Body.String())
+	}
+	if p := get("Office_NoLocation"); p.Location != "" || p.IsShared != before.IsShared {
+		t.Errorf("copy with an empty location: %+v", p)
+	}
+
 	// 3. Refusals
 	for _, c := range []struct {
 		desc, target, body string
@@ -1570,6 +1601,8 @@ func TestDuplicatePrinter(t *testing.T) {
 		{"bad body", source, `not json`, http.StatusBadRequest},
 		{"description with a line break", source, `{"new_name":"Office_Bad","description":"two\nlines"}`, http.StatusBadRequest},
 		{"description too long", source, `{"new_name":"Office_Bad","description":"` + strings.Repeat("x", 128) + `"}`, http.StatusBadRequest},
+		{"location with a line break", source, `{"new_name":"Office_Bad","location":"two\nlines"}`, http.StatusBadRequest},
+		{"location too long", source, `{"new_name":"Office_Bad","location":"` + strings.Repeat("x", 128) + `"}`, http.StatusBadRequest},
 	} {
 		if w := do("POST", "/api/v1/printers/"+c.target+"/duplicate", c.body); w.Code != c.want {
 			t.Errorf("%s: expected %d, got %d: %s", c.desc, c.want, w.Code, w.Body.String())

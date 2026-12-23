@@ -15,10 +15,14 @@ import { ServerSettingsModal } from './components/ServerSettingsModal';
 import { LogsViewer } from './components/LogsViewer';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { logPeriodCovering } from './utils/format';
+import { shownName } from './utils/queueName';
+import { summarizeIssues, type IssueFilter } from './utils/queueIssues';
 import {
   Printer as PrinterIcon,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
+  Pause,
 } from 'lucide-react';
 
 export function App() {
@@ -36,6 +40,8 @@ export function App() {
   // opening gets a new key, so the page starts again from it.
   const [logsScope, setLogsScope] = useState<{ printer?: string; job?: string; minPeriodHours?: number }>({});
   const [logsScopeKey, setLogsScopeKey] = useState(0);
+  // What a line of the Print queues box narrowed the queue list to.
+  const [issueFilter, setIssueFilter] = useState<IssueFilter | null>(null);
 
   // The tabs open the Logs page on every printer.
   const selectTab = (next: 'printers' | 'jobs' | 'logs') => {
@@ -128,6 +134,7 @@ export function App() {
       ]);
       setStatus(sysStatus);
       const sortedPrs = [...prs].sort((a, b) =>
+        shownName(a).localeCompare(shownName(b), undefined, { sensitivity: 'base' }) ||
         a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
       );
       setPrinters(sortedPrs);
@@ -194,7 +201,8 @@ export function App() {
           ...p,
           is_default: p.name === name,
         }))
-        .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+        .sort((a, b) => shownName(a).localeCompare(shownName(b), undefined, { sensitivity: 'base' }) ||
+        a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
     );
     try {
       await api.setDefaultPrinter(name);
@@ -287,7 +295,6 @@ export function App() {
   };
 
   const stuckJobs = activeJobs.filter((j) => j.is_stuck);
-  const rosettaRiskCount = printers.filter((p) => p.arch_readiness?.rosetta_required).length;
   const diagnosticIssueCount =
     printers.filter((p) => p.diagnostic || p.state === 'error' || p.state === 'stopped').length +
     activeJobs.filter((j) => j.diagnostic || j.is_stuck).length;
@@ -301,7 +308,6 @@ export function App() {
         darkMode={darkMode}
         onToggleDarkMode={toggleDarkMode}
         onOpenFleetAudit={defaultsPrinter ? undefined : () => setIsFleetAuditOpen(true)}
-        rosettaRiskCount={rosettaRiskCount}
       />
 
       {/* Floating Toast Notification */}
@@ -315,7 +321,7 @@ export function App() {
           <div
             className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl shadow-lg border text-xs font-medium animate-fade-in ${
               toast.type === 'success'
-                ? 'bg-emerald-600 text-white border-emerald-500'
+                ? 'bg-brand-600 text-white border-brand-500'
                 : 'bg-rose-600 text-white border-rose-500'
             }`}
           >
@@ -358,25 +364,82 @@ export function App() {
 
         {/* Stuck Jobs Alert (Persistent Notification if any job is stuck) */}
         {stuckJobs.length > 0 && (
-          <StuckJobsBanner stuckJobs={stuckJobs} onCancelJob={handleCancelJob} />
+          <StuckJobsBanner stuckJobs={stuckJobs} printers={printers} onCancelJob={handleCancelJob} />
         )}
 
         {/* Summary strip */}
         {(() => {
-          const pausedCount = printers.filter((p) => p.state === 'stopped').length;
+          const { kinds, queuesWithIssues } = summarizeIssues(printers);
+          // Up to three lines: every kind when there are three or fewer, else the first two and a count.
+          const shownKinds = kinds.length <= 3 ? kinds : kinds.slice(0, 2);
+          const showIssues = (filter: IssueFilter) => {
+            const same = issueFilter?.key === filter.key;
+            setIssueFilter(same ? null : filter);
+            selectTab('printers');
+          };
+          const issueLine =
+            'inline-flex items-center gap-1 text-xs font-semibold text-left hover:underline cursor-pointer';
           const cell = 'px-5 py-4 min-w-0';
           const label = 'text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400';
           const value = 'font-semibold text-slate-900 dark:text-white mt-1 truncate';
           const hint = 'text-xs text-slate-500 dark:text-slate-400';
-          const attention = 'text-xs font-semibold text-amber-600 dark:text-amber-400';
+          const attention = 'text-xs font-semibold text-amber-700 dark:text-amber-400';
           return (
             <div className="grid grid-cols-2 lg:grid-cols-4 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md divide-slate-200 dark:divide-slate-700 max-lg:[&>*:nth-child(n+3)]:border-t max-lg:[&>*:nth-child(even)]:border-l lg:divide-x [&>*]:border-slate-200 dark:[&>*]:border-slate-700">
               <div className={cell}>
                 <h2 className={label}>Print queues</h2>
                 <p className={`${value} text-2xl`}>{printers.length}</p>
-                <p className={pausedCount > 0 ? attention : hint}>
-                  {pausedCount > 0 ? `${pausedCount} paused` : 'All accepting jobs'}
-                </p>
+                {kinds.length === 0 ? (
+                  <p className={hint}>All accepting jobs</p>
+                ) : (
+                  // Each line shows the queues with that kind of issue; clicking it again shows all.
+                  <ul className="mt-0.5 space-y-0.5">
+                    {shownKinds.map(({ issue, count }) => {
+                      const active = issueFilter?.key === issue.key;
+                      const Icon =
+                        issue.severity === 'error'
+                          ? AlertCircle
+                          : issue.severity === 'warning'
+                            ? AlertTriangle
+                            : issue.severity === 'paused'
+                              ? Pause
+                              : null;
+                      const colour =
+                        issue.severity === 'error'
+                          ? 'text-red-600 dark:text-red-400'
+                          : issue.severity === 'warning'
+                            ? 'text-amber-700 dark:text-amber-400'
+                            : 'text-slate-700 dark:text-slate-300';
+                      return (
+                        <li key={issue.key} className="flex">
+                          <button
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() =>
+                              showIssues({ key: issue.key, description: issue.phrase(2).replace(/^2 /, '') })
+                            }
+                            className={`${issueLine} ${colour} ${active ? 'underline' : ''}`}
+                          >
+                            {Icon && <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+                            {issue.phrase(count)}
+                          </button>
+                        </li>
+                      );
+                    })}
+                    {kinds.length > 3 && (
+                      <li className="flex">
+                        <button
+                          type="button"
+                          aria-pressed={issueFilter?.key === null}
+                          onClick={() => showIssues({ key: null, description: 'with an issue' })}
+                          className={`${issueLine} text-brand-700 dark:text-brand-400 ${issueFilter?.key === null ? 'underline' : ''}`}
+                        >
+                          and {kinds.length - 2} more kinds, {queuesWithIssues} queues in all
+                        </button>
+                      </li>
+                    )}
+                  </ul>
+                )}
               </div>
               <div className={cell}>
                 <h2 className={label}>Active jobs</h2>
@@ -387,9 +450,19 @@ export function App() {
               </div>
               <div className={cell}>
                 <h2 className={label}>Default printer</h2>
-                <p className={`${value} text-base leading-8`} title={status?.default_printer || 'None'}>
-                  {status?.default_printer || 'Not set'}
-                </p>
+                {(() => {
+                  const queue = status?.default_printer;
+                  const printer = queue ? printers.find((p) => p.name === queue) : undefined;
+                  const shown = printer ? shownName(printer) : queue;
+                  return (
+                    <p
+                      className={`${value} text-base leading-8 truncate`}
+                      title={shown && shown !== queue ? `${shown} (queue name: ${queue})` : shown || 'None'}
+                    >
+                      {shown || 'Not set'}
+                    </p>
+                  );
+                })()}
                 <p className={hint}>Used when no printer is chosen</p>
               </div>
               <div className={cell}>
@@ -428,7 +501,7 @@ export function App() {
           const tab = (active: boolean) =>
             `inline-flex items-center gap-2 pt-2 pb-2.5 text-[15px] font-semibold border-b-[3px] -mb-px transition-colors cursor-pointer whitespace-nowrap ${
               active
-                ? 'text-slate-900 dark:text-white border-blue-600 dark:border-blue-400'
+                ? 'text-slate-900 dark:text-white border-brand-600 dark:border-brand-400'
                 : 'text-slate-500 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-white'
             }`;
           const count = 'text-sm font-normal text-slate-500 dark:text-slate-400';
@@ -497,21 +570,6 @@ export function App() {
         {activeTab === 'printers' && (
           <div id="tabpanel-printers" role="tabpanel" aria-labelledby="tab-printers" className="space-y-4">
             <ErrorBoundary where="the Printers tab">
-              {rosettaRiskCount > 0 && (
-                <p className="text-sm text-slate-600 dark:text-slate-300">
-                  <span className="font-semibold text-amber-600 dark:text-amber-400">
-                    {rosettaRiskCount} {rosettaRiskCount === 1 ? 'queue relies' : 'queues rely'} on Rosetta 2.
-                  </span>{' '}
-                  <button
-                    type="button"
-                    onClick={() => setIsFleetAuditOpen(true)}
-                    className="font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
-                  >
-                    View the driver audit
-                  </button>
-                </p>
-              )}
-
               {loading && printers.length === 0 ? (
                 <div className="h-64 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-6 animate-pulse" />
               ) : printers.length === 0 ? (
@@ -553,6 +611,8 @@ export function App() {
                   }}
                   onPrintTestPage={handlePrintTestPage}
                   onViewLogs={(p) => openLogs({ printer: p.name })}
+                  issueFilter={issueFilter}
+                  onClearIssueFilter={() => setIssueFilter(null)}
                 />
               )}
             </ErrorBoundary>
@@ -617,6 +677,7 @@ export function App() {
         {/* Phase 4: Add Printer Modal (Right-side slide drawer with Safe Naming) */}
         <AddPrinterModal
           isOpen={isAddPrinterOpen}
+          existingPrinters={printers}
           onClose={() => setIsAddPrinterOpen(false)}
           onSuccess={(newName) => {
             showToast(`Print queue "${newName}" created successfully!`);
@@ -647,22 +708,21 @@ export function App() {
           onConfirmDelete={handleDeletePrinter}
         />
 
-        {/* Duplicate Queue Modal */}
+        {/* Duplicate queue drawer */}
         {duplicateModalPrinter && (
           <DuplicatePrinterModal
             key={duplicateSession}
             isOpen={isDuplicateOpen}
             printer={duplicateModalPrinter}
-            existingNames={printers.map((p) => p.name)}
+            existingPrinters={printers}
             onClose={() => setIsDuplicateOpen(false)}
             onDuplicated={(newName) => {
               showToast(`Queue duplicated as "${newName}"`);
               fetchData(false);
             }}
             onEditCopy={(copy) => {
-              setConfigModalPrinter(copy);
-              setConfigModalTab('details');
-              setIsConfigModalOpen(true);
+              openDefaults(copy);
+              void fetchData(false);
             }}
           />
         )}

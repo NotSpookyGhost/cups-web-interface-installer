@@ -256,7 +256,9 @@ func TestBuildLogsResponseSearchAndCause(t *testing.T) {
 		if want := min(tc.matched, 1); len(res.Entries) != want {
 			t.Errorf("%s: listed %d, want %d", tc.name, len(res.Entries), want)
 		}
-		if res.Summary.Errors != base.Summary.Errors || len(res.Summary.Categories) != len(base.Summary.Categories) {
+		// Search and cause never change the summary; a level narrows only its causes.
+		if res.Summary.Errors != base.Summary.Errors ||
+			(tc.q.Level == "all" && len(res.Summary.Categories) != len(base.Summary.Categories)) {
 			t.Errorf("%s: the summary must ignore the search, got %+v", tc.name, res.Summary)
 		}
 	}
@@ -692,5 +694,83 @@ func TestBuildLogsResponseHideAndZoom(t *testing.T) {
 	q.From, q.To = time.Unix(10, 0), time.Unix(20, 0)
 	if empty := BuildLogsResponse(entries, q, since, false); empty.Matched != 0 || len(empty.Rows) != 0 || empty.Volume != nil {
 		t.Errorf("empty zoom: %d matched, %d rows, volume %v; want nothing", empty.Matched, len(empty.Rows), empty.Volume)
+	}
+}
+
+func TestBuildLogsResponseRanksCauses(t *testing.T) {
+	now := time.Now()
+	// n lines of one cause at one CUPS level. The cause's own severity is the
+	// opposite of what most of its lines say, as request_not_possible is a
+	// "warning" cause whose lines CUPS logs as errors.
+	at := func(code, title, level string, n int) []LogEntry {
+		severity := "error"
+		if level == "error" {
+			severity = "warning"
+		}
+		d := &DiagnosticInfo{Code: code, Title: title, Severity: severity}
+		out := make([]LogEntry, n)
+		for i := range out {
+			out[i] = LogEntry{Timestamp: now.Add(-time.Minute), Level: level, Message: code, Diagnostic: d}
+		}
+		return out
+	}
+	var entries []LogEntry
+	// Seen first but rarest, so first-seen order would put it on top.
+	entries = append(entries, at("rare", "Rare", "error", 1)...)
+	// Ties at 3: error lines before warn lines, then by title.
+	entries = append(entries, at("warn_b", "B warning", "warn", 3)...)
+	entries = append(entries, at("err_z", "Z error", "error", 3)...)
+	entries = append(entries, at("err_a", "A error", "error", 3)...)
+	// Mostly error lines, a few warnings: an error cause, ranked by all 9.
+	entries = append(entries, at("most", "Most", "error", 6)...)
+	entries = append(entries, at("most", "Most", "warning", 3)...)
+	// Even split: the more severe level wins.
+	entries = append(entries, at("split", "Split", "info", 1)...)
+	entries = append(entries, at("split", "Split", "warn", 1)...)
+	// Debug lines count as other.
+	entries = append(entries, at("dbg", "Debug only", "debug", 2)...)
+
+	res := BuildLogsResponse(entries, LogQuery{Lines: 10, Level: "all", Hours: 24}, now.Add(-24*time.Hour), false)
+	var got []string
+	for _, c := range res.Summary.Categories {
+		got = append(got, c.Code+":"+c.Level)
+	}
+	want := "most:error err_a:error err_z:error warn_b:warn split:warn dbg:other rare:error"
+	if strings.Join(got, " ") != want {
+		t.Errorf("causes in order\n got %s\nwant %s", strings.Join(got, " "), want)
+	}
+}
+
+func TestBuildLogsResponseCausesFollowLevel(t *testing.T) {
+	now := time.Now()
+	line := func(level, code string) LogEntry {
+		return LogEntry{Timestamp: now.Add(-time.Minute), Level: level, Message: code,
+			Diagnostic: &DiagnosticInfo{Code: code, Title: code, Severity: "error"}}
+	}
+	entries := []LogEntry{line("error", "e1"), line("error", "e1"), line("warn", "w1"), line("error", "mixed"), line("warn", "mixed")}
+	since := now.Add(-24 * time.Hour)
+	for _, tc := range []struct {
+		level string
+		want  string // code:count, most frequent first
+	}{
+		{"all", "e1:2 mixed:2 w1:1"},
+		{"error", "e1:2 mixed:1"},
+		{"warn", "mixed:1 w1:1"},
+		{"info", ""},
+	} {
+		t.Run(tc.level, func(t *testing.T) {
+			res := BuildLogsResponse(entries, LogQuery{Lines: 10, Level: tc.level, Hours: 24}, since, false)
+			var got []string
+			for _, c := range res.Summary.Categories {
+				got = append(got, fmt.Sprintf("%s:%d", c.Code, c.Count))
+			}
+			if strings.Join(got, " ") != tc.want {
+				t.Errorf("causes %q, want %q", strings.Join(got, " "), tc.want)
+			}
+			// The level counts stay the same on every level.
+			if res.Summary.Errors != 3 || res.Summary.Warnings != 2 {
+				t.Errorf("level counts %d errors/%d warnings, want 3/2", res.Summary.Errors, res.Summary.Warnings)
+			}
+		})
 	}
 }

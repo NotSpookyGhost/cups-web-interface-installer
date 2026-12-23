@@ -6,6 +6,7 @@ This fork adds an on-demand macOS app for managing CUPS print queues. Install it
 
 | Version | What changed | Installer |
 | --- | --- | --- |
+| **1.0.7** | Integrates PaperCut 0.2.0 queue names and issue filters, redesigned Add/Duplicate Queue drawers with location and sharing options, address and duplicate-name improvements, filter-aware diagnostic causes and version display. Keeps the dedicated Queue Defaults page, native on-demand app, green installed icon and orange USB Portable app. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.7) |
 | **1.0.6** | Integrates PaperCut queue creation and PPD upload fixes, job and printer diagnostics, local log filtering/export, dark-mode and dialog improvements, and preserves the dedicated Queue Defaults page and on-demand native app. Includes an orange-icon Portable app for USB. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.6) |
 | **1.0.5** | Adds a white printer outline on a green app icon in Finder and the Dock. Includes the native window and on-demand behavior from 1.0.4. | [Download the unsigned 1.0.5 installer from release Assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.5) |
 | **1.0.4** | Opens in its own Mac window instead of a browser tab. The graphical installer tries to open the app once as the signed-in user. Closing the last window or choosing Quit stops the app and its local web server, not macOS printing. The app uses a private local session and does not install or enable a login service. | Test build, not published as a GitHub release. See the [macOS build and test notes](./packaging/macos/README.md). |
@@ -18,10 +19,10 @@ Extract the Portable ZIP to a writable USB drive (or a local folder). Open **CUP
 
 ### Using the macOS app
 
-1. Open the `.pkg` to install **CUPS Web UI** in Applications. These test packages are for macOS 14 or later on Intel and Apple Silicon, and are unsigned and not notarized.
+1. Open the `.pkg` to install **CUPS Web UI** in Applications. These packages are for macOS 14 or later on Intel and Apple Silicon, and are unsigned and not notarized.
 2. If the app does not open after installation, open it from **Finder → Applications → CUPS Web UI**.
 3. Select a queue’s **More options → Default Options**, make your changes, and click **Save Defaults**. Saved preferences for the queue remain with CUPS after the app closes.
-4. In 1.0.4, close the app window or choose **Quit CUPS Web UI**. In 1.0.2 or 1.0.3, quit the app itself; closing the browser tab alone does not quit it.
+4. In 1.0.4 and newer, close the app window or choose **Quit CUPS Web UI**. In 1.0.2 or 1.0.3, quit the app itself; closing the browser tab alone does not quit it.
 
 The packaged app does not remove any login service previously installed with the upstream tool. The original command-line workflow is documented below.
 
@@ -71,7 +72,7 @@ Running the install command is all you need. It sets up cups-webui as a backgrou
 
 The install command copies the binary to `~/Library/Application Support/cups-webui/` and starts the service straight away. Open `http://127.0.0.1:6310` in your browser and bookmark it (or the port you chose with `-port`).
 
-**Start when you log in** under **CUPS Settings** does the same from your next login, without starting or stopping anything now. Running `./bin/cups-webui -open` on its own (step 1) does not start it at login.
+**Start when you log in** under **CUPS settings** does the same from your next login, without starting or stopping anything now. Running `./bin/cups-webui -open` on its own (step 1) does not start it at login.
 
 The service starts when you log in, not when the Mac boots, and only for your user account.
 
@@ -101,11 +102,11 @@ The **Hardware Accessories** tab lists the queue's installable options, installe
 
 ## Duplicating a Print Queue
 
-**Duplicate Queue...** in a queue's menu creates a second queue with the same settings under a new name. The original queue is only read, never changed. Use it to set up another printer of the same model, or to try a change on a copy first.
+**Duplicate queue...** in a queue's menu creates a second queue with the same settings under a new name. The original queue is only read, never changed. Use it to set up another printer of the same model, or to try a change on a copy first.
 
 CUPS can't rename a queue. To get the same result, duplicate the queue under the new name, check the copy, then delete the original.
 
-The dialog fills in the original's address. Leave it to make a second queue for the same printer, or change it to point the copy at a different printer. The driver and options still come from the original, so the other printer should be the same model.
+The dialog fills in the original's address, split into address, protocol and port when it can be. Leave it to make a second queue for the same printer, or change it to point the copy at a different printer. An address left alone is copied exactly as CUPS has it. The driver and options still come from the original, so the other printer should be the same model. The copy's location and network sharing start as the original's and can be changed in the dialog.
 
 | Copied | Not copied |
 |---|---|
@@ -116,7 +117,8 @@ The dialog fills in the original's address. Leave it to make a second queue for 
 
 - CUPS doesn't reveal a username or password saved in a queue's address, so the app can't copy one or tell that it is there. If the original has one, type the full address in the dialog.
 - The copy's driver file is compared with the original's, byte for byte. If they differ, the copy is removed and an error is shown. Every other setting CUPS reports is compared as well, and any that differ are listed so you can check them on the copy.
-- A queue name can't contain spaces, but the description can, and the description is what people see when they print. The dialog fills in the original's description; change it there so the two queues can be told apart. **Edit Details...** opens the copy's details after it is created.
+- A queue name can't contain spaces, but the description can, and the description is what people see when they print. The dialog starts the copy's description as the original's followed by "copy", and builds the queue name from it; change it so the two queues can be told apart. **Check default options** opens the copy's default options after it is created.
+- CUPS lets several queues show the same description. Add print queue and Duplicate say so when the name you type is already shown by another queue, but don't stop you.
 - CUPS ignores upper and lower case in queue names: `Office` and `office` are the same queue, so a name that differs only by case is refused.
 - Classes can't be duplicated.
 
@@ -127,12 +129,12 @@ The dialog fills in the original's address. Leave it to make a second queue for 
 The **Logs & Diagnostics** tab reads CUPS's error log (`/var/log/cups/error_log`).
 
 - **Period:** choose from the last hour to the last 30 days (24 hours by default). The error, warning and root-cause counts cover the whole period, whichever level tab is open.
-- **Search and root causes** look through the whole period. The newest matches are listed first; a line that repeats shows once, with a count.
+- **Search and root causes** look through the whole period. The newest matches are listed first; a line that repeats shows once, with a count. The three most frequent causes at the chosen level are listed beside the chart, coloured by the level CUPS logged them at; search finds the rest by name.
 - **Click a row** to see which printers and jobs it covers and the lines just before it. **Summary** folds each kind of line into one row for the whole period. **Hide lines like this** clears noise out of the way; click a bar in the chart to zoom in.
 - **View Logs** on a printer, or **Logs** on a job, opens the tab narrowed to it. **Download** saves the matching lines with the CUPS and macOS versions, ready to send to someone.
-- **CUPS log level** decides what CUPS records: Errors and warnings (the CUPS default), Info or Debug. **Change** opens it in CUPS Settings.
+- **CUPS log level** decides what CUPS records: Errors and warnings (the CUPS default), Info or Debug. **Change** opens it in CUPS settings.
 
-CUPS keeps only the current log and the previous one (`error_log.O`), about 1 MB each by default. If they don't reach back as far as the chosen period, the page shows where the log starts.
+CUPS keeps only the current log and the previous one (`error_log.O`), about 1 MB each by default. If they don't reach back as far as the chosen period, the chart is empty before the log starts, and a download notes where it starts.
 
 ## CLI Options
 
@@ -154,6 +156,8 @@ Subcommands:
 
 If you would like to build or modify the project yourself:
 
+Before changing the interface, read [DESIGN.md](DESIGN.md): the wording, layout and colour rules the pages follow.
+
 ### Prerequisites
 - [Go](https://go.dev/) (1.26+)
 - [Node.js](https://nodejs.org/) (24+) and `npm` for frontend or package builds
@@ -172,6 +176,8 @@ make build-go
 # Or build the frontend independently:
 cd web && npm ci && npm run build
 ```
+
+The fork builds its own on-demand installer and portable ZIP using [the macOS packaging workflow](./packaging/macos/README.md), rather than the upstream launch-at-login shell installer.
 
 ### Running Tests
 Run the Go test suite:

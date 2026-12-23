@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import type { LogVolume } from '../types/cups';
+import { LOG_SERIES } from '../utils/logSeries';
 
 interface LogVolumeChartProps {
   volume: LogVolume;
@@ -7,14 +8,7 @@ interface LogVolumeChartProps {
   onPick: (from: number, to: number) => void;
 }
 
-// Status colours, bottom up: errors sit on the baseline, where they're
-// easiest to compare. Each is named in the legend and the tooltip, never by
-// colour alone.
-const SERIES = [
-  { key: 'errors', label: 'Errors', className: 'bg-red-500 dark:bg-red-500' },
-  { key: 'warnings', label: 'Warnings', className: 'bg-amber-400 dark:bg-amber-400' },
-  { key: 'other', label: 'Other', className: 'bg-slate-300 dark:bg-slate-500' },
-] as const;
+const SERIES = LOG_SERIES;
 
 const plural = (n: number, one: string) => `${n.toLocaleString()} ${n === 1 ? one : `${one}s`}`;
 
@@ -47,7 +41,9 @@ export const LogVolumeChart: React.FC<LogVolumeChartProps> = ({ volume, onPick }
     const b = bars[i];
     const sameDay = new Date(b.from).toDateString() === new Date(b.from + stepMs).toDateString();
     const when = `${formatTime(b.from, true)} – ${formatTime(b.from + stepMs, !sameDay)}`;
-    return { when, counts: `${plural(b.errors, 'error')} · ${plural(b.warnings, 'warning')} · ${b.other.toLocaleString()} other` };
+    // "info and other": the grey that the level filter's Info dot names also
+    // holds debug and any other level.
+    return { when, counts: `${plural(b.errors, 'error')} · ${plural(b.warnings, 'warning')} · ${b.other.toLocaleString()} info and other` };
   };
 
   // A zoom swaps in fewer bars under a still mouse: forget a hover past the end.
@@ -68,20 +64,9 @@ export const LogVolumeChart: React.FC<LogVolumeChartProps> = ({ volume, onPick }
     barRefs.current[i]?.focus();
   };
   return (
-    <div className="px-4 pt-3 pb-2 border-b border-slate-200 dark:border-slate-700">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5 text-xs text-slate-600 dark:text-slate-300">
-        <span className="font-semibold">Matching lines over time</span>
-        <span className="flex items-center gap-3">
-          {SERIES.map((s) => (
-            <span key={s.key} className="inline-flex items-center gap-1">
-              <span className={`inline-block h-2 w-2 rounded-sm ${s.className}`} aria-hidden="true" />
-              {s.label}
-            </span>
-          ))}
-          <span className="text-slate-500 dark:text-slate-400">Click a bar to zoom in</span>
-        </span>
-      </div>
-
+    // No title, legend or hint of its own: the level filter above names the
+    // colours, and the tooltip says a click zooms in.
+    <div>
       <div className="relative">
         {/* The tooltip sits above the bar it describes, kept inside the chart. */}
         {hovered && hover !== null && hover < bars.length && (
@@ -95,12 +80,13 @@ export const LogVolumeChart: React.FC<LogVolumeChartProps> = ({ volume, onPick }
           >
             <div className="font-semibold">{hovered.when}</div>
             <div>{hovered.counts}</div>
+            <div className="text-slate-300 dark:text-slate-600">Click to zoom in</div>
           </div>
         )}
         <div
           role="group"
           aria-label="Matching lines over time. Use the arrow keys to move between bars."
-          className="flex items-end gap-[2px] h-14 border-b border-slate-300 dark:border-slate-600"
+          className="flex items-end gap-[2px] h-16 border-b border-slate-300 dark:border-slate-600"
           onMouseLeave={() => setHover(null)}
           onKeyDown={onKeyDown}
         >

@@ -36,11 +36,17 @@ export interface LogEntry {
 export interface LogCategory {
   code: string;
   title: string;
+  /** The cause's own rating, whatever level CUPS logged its lines at. */
   severity: 'error' | 'warning';
   count: number;
+  /** The level CUPS logged most of its lines at, grouped as the level counts are. */
+  level: 'error' | 'warn' | 'info' | 'other';
 }
 
-/** Counts over the whole period, whatever the level tab or line limit. */
+/**
+ * Counts over the whole period, whatever the level filter or line limit; only
+ * `categories` follows the level filter.
+ */
 export interface LogSummary {
   /** Every entry in the period, at any level. */
   total: number;

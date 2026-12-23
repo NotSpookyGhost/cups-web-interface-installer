@@ -121,12 +121,17 @@ type LogRowDetail struct {
 type LogCategory struct {
 	Code     string `json:"code"`
 	Title    string `json:"title"`
-	Severity string `json:"severity"` // "error" or "warning"
+	Severity string `json:"severity"` // "error" or "warning": the cause's own rating
 	Count    int    `json:"count"`
+	// Level is the level CUPS logged most of this cause's lines at: "error",
+	// "warn", "info" or "other", the same groups as the level counts, so the
+	// page colours a cause like the lines it counts.
+	Level string `json:"level"`
 }
 
-// LogSummary counts errors, warnings and root causes over the whole period,
-// independent of the level filter and line limit of the listing.
+// LogSummary counts errors, warnings and info over the whole period,
+// independent of the level filter and line limit of the listing. Categories,
+// the root causes, count only the lines at the level filter's level.
 type LogSummary struct {
 	Total      int           `json:"total"` // every entry in the period
 	Errors     int           `json:"errors"`

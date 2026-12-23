@@ -1,4 +1,4 @@
-name: macOS USB test installer
+name: macOS installer and portable release
 on:
   push:
     branches: [main]
@@ -27,36 +27,39 @@ jobs:
           node-version: '24'
       - name: Test the updated core and queue defaults
         run: |
+          npm ci --prefix web
+          npm run build --prefix web
           go test ./...
-          node --test web/tests/queueDefaults.test.mjs
+          go vet ./...
+          node --test web/tests/*.test.mjs
           go build -o "${RUNNER_TEMP}/cups-webui" ./cmd/cups-webui
           python3 packaging/macos/tests/desktop-session-smoke.py "${RUNNER_TEMP}/cups-webui"
       - name: Build both universal Mac packages
         run: bash packaging/macos/build.sh
       - name: Verify package and portable layout
         run: |
-          pkgutil --payload-files dist/CUPS-Web-UI-1.0.6-Release-Unsigned.pkg
-          unzip -t dist/CUPS-Web-UI-1.0.6-Portable-Unsigned.zip
+          pkgutil --payload-files dist/CUPS-Web-UI-1.0.7-Release-Unsigned.pkg
+          unzip -t dist/CUPS-Web-UI-1.0.7-Portable-Unsigned.zip
           cd dist && shasum -a 256 -c SHA256SUMS.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: CUPS-Web-UI-1.0.6
+          name: CUPS-Web-UI-1.0.7
           path: |
             dist/*.pkg
             dist/*.zip
             dist/SHA256SUMS.txt
           if-no-files-found: error
-      - name: Publish the requested 1.0.6 prerelease
+      - name: Publish the requested 1.0.7 full release
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' packaging/macos/Info.plist)" = 1.0.6
-          if gh release view v1.0.6 >/dev/null 2>&1; then
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' packaging/macos/Info.plist)" = 1.0.7
+          if gh release view v1.0.7 >/dev/null 2>&1; then
             echo "Release already exists; refusing to overwrite it."
             exit 1
           fi
-          gh release create v1.0.6 --target "$GITHUB_SHA" --prerelease \
-            --title "CUPS Web UI 1.0.6" --notes-file packaging/macos/release-1.0.6.md \
-            dist/CUPS-Web-UI-1.0.6-Release-Unsigned.pkg \
-            dist/CUPS-Web-UI-1.0.6-Portable-Unsigned.zip dist/SHA256SUMS.txt
+          gh release create v1.0.7 --target "$GITHUB_SHA" --latest \
+            --title "CUPS Web UI 1.0.7" --notes-file packaging/macos/release-1.0.7.md \
+            dist/CUPS-Web-UI-1.0.7-Release-Unsigned.pkg \
+            dist/CUPS-Web-UI-1.0.7-Portable-Unsigned.zip dist/SHA256SUMS.txt

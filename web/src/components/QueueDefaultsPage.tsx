@@ -10,7 +10,7 @@ interface Props {
   onSaved: () => void;
 }
 
-const fieldStyle = 'w-full min-w-0 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus-visible:outline-2 focus-visible:outline-blue-500 disabled:opacity-60';
+const fieldStyle = 'w-full min-w-0 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-60';
 
 function defaultsFrom(options: PrinterOption[]) {
   return Object.fromEntries(options.map(option => [option.key, optionValue(option)]));
@@ -105,11 +105,11 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved }: Props) {
   return (
     <section aria-labelledby="queue-defaults-heading" className="mx-auto max-w-5xl space-y-5">
       <button type="button" onClick={onCancel} disabled={saving}
-        className="inline-flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-semibold text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-slate-800 disabled:opacity-60">
+        className="inline-flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-slate-800 disabled:opacity-60">
         <ArrowLeft size={17} aria-hidden="true" /> Print queues
       </button>
       <div className="flex items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-md bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+        <span className="grid size-10 shrink-0 place-items-center rounded-md bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300">
           <Sliders className="size-5" aria-hidden="true" />
         </span>
         <div className="min-w-0">
@@ -138,7 +138,7 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved }: Props) {
                 setTab(defaultTabs[next].id);
                 tabs.current[next]?.focus();
               }}
-              className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 ${item.id === tab ? 'border-blue-600 text-blue-700 dark:border-blue-400 dark:text-blue-300' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}>
+              className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 ${item.id === tab ? 'border-brand-600 text-brand-700 dark:border-brand-400 dark:text-brand-300' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}>
               {item.label}
             </button>
           ))}
@@ -200,12 +200,12 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved }: Props) {
                             <div className="min-w-0">
                               <label htmlFor={id} className="block break-words text-sm font-semibold">{option.display_name || option.key}</label>
                               {tab === 'advanced' && <p className="break-all font-mono text-xs text-slate-500 dark:text-slate-400">{option.key}</p>}
-                              {changed && <span className="text-xs font-medium text-blue-700 dark:text-blue-300">Changed</span>}
+                              {changed && <span className="text-xs font-medium text-brand-700 dark:text-brand-300">Changed</span>}
                             </div>
                             {binary && shown ? (
                               <div className="flex items-center gap-2">
                                 <input id={id} type="checkbox" role="switch" disabled={saving}
-                                  className="size-4 accent-blue-600 focus-visible:outline-2 focus-visible:outline-blue-500"
+                                  className="size-4 accent-brand-600 focus-visible:outline-2 focus-visible:outline-brand-500"
                                   checked={value === binary.on.name}
                                   onChange={event => update(option, event.target.checked ? binary.on.name : binary.off.name)} />
                                 <span className="text-sm text-slate-600 dark:text-slate-300">{value === binary.on.name ? binary.on.label : binary.off.label}</span>
@@ -235,7 +235,7 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved }: Props) {
             <button type="button" disabled={saving} onClick={onCancel}
               className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700">Cancel</button>
             <button type="submit" disabled={!count || saving || loading || !!loadError}
-              className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
+              className="inline-flex items-center gap-2 rounded-md bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">
               {saving ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Save className="size-4" aria-hidden="true" />}
               {saving ? 'Saving…' : 'Save Defaults'}
             </button>

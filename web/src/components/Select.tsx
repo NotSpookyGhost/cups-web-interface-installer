@@ -12,7 +12,7 @@ type SelectProps = React.SelectHTMLAttributes<HTMLSelectElement> & {
 // once: a native select, with the browser's arrow replaced by a chevron that
 // has room to breathe, so it looks the same in every browser.
 const BASE =
-  'w-full appearance-none rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer disabled:opacity-50 disabled:cursor-default';
+  'w-full appearance-none rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-600 cursor-pointer disabled:opacity-50 disabled:cursor-default';
 const SIZES = {
   // Matches the other 36px-tall toolbar controls.
   regular: { select: 'h-9 pl-3 pr-8 text-sm', chevron: 'right-2.5 h-3.5 w-3.5' },
