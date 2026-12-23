@@ -173,7 +173,7 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
             </div>
             <div>
               <h3 id={titleId} className="text-base font-bold text-slate-900 dark:text-white">
-                CUPS Server Settings
+                CUPS settings
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Settings for the CUPS print service on this computer

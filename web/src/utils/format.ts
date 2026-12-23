@@ -12,21 +12,21 @@ export function formatAlert(alert: string): { label: string; severity: 'warning'
     case 'media-empty-report':
     case 'media-empty':
     case 'paper-out':
-      return { label: 'Paper Out / Tray Empty', severity: 'error' };
+      return { label: 'Paper out / tray empty', severity: 'error' };
     case 'media-jam':
     case 'paper-jam':
-      return { label: 'Paper Jam', severity: 'error' };
+      return { label: 'Paper jam', severity: 'error' };
     case 'toner-low-warning':
     case 'low-toner':
-      return { label: 'Low Toner / Ink', severity: 'warning' };
+      return { label: 'Low toner / ink', severity: 'warning' };
     case 'toner-empty':
-      return { label: 'Toner Empty', severity: 'error' };
+      return { label: 'Toner empty', severity: 'error' };
     case 'filter-failed':
-      return { label: 'Driver Filter Failed', severity: 'error' };
+      return { label: 'Driver filter failed', severity: 'error' };
     case 'door-open':
-      return { label: 'Cover / Door Open', severity: 'warning' };
+      return { label: 'Cover / door open', severity: 'warning' };
     case 'offline':
-      return { label: 'Printer Offline', severity: 'error' };
+      return { label: 'Printer offline', severity: 'error' };
     default:
       return { label: alert.replace(/-/g, ' '), severity: 'info' };
   }
@@ -73,7 +73,7 @@ export function formatLogPeriod(hours: number): string {
  */
 export const LOG_LEVEL_LABEL = 'CUPS log level';
 
-/** The levels CUPS Settings offers, mildest first. */
+/** The levels CUPS settings offers, mildest first. */
 export const LOG_LEVEL_OPTIONS = [
   { value: 'warn', label: 'Errors and warnings' },
   { value: 'info', label: 'Info' },

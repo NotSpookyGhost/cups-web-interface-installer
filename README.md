@@ -44,7 +44,7 @@ Running the install command is all you need. It sets up cups-webui as a backgrou
 
 The install command copies the binary to `~/Library/Application Support/cups-webui/` and starts the service straight away. Open `http://127.0.0.1:6310` in your browser and bookmark it (or the port you chose with `-port`).
 
-**Start when you log in** under **CUPS Settings** does the same from your next login, without starting or stopping anything now. Running `./bin/cups-webui -open` on its own (step 1) does not start it at login.
+**Start when you log in** under **CUPS settings** does the same from your next login, without starting or stopping anything now. Running `./bin/cups-webui -open` on its own (step 1) does not start it at login.
 
 The service starts when you log in, not when the Mac boots, and only for your user account.
 
@@ -74,7 +74,7 @@ The **Hardware Accessories** tab lists the queue's installable options, installe
 
 ## Duplicating a Print Queue
 
-**Duplicate Queue...** in a queue's menu creates a second queue with the same settings under a new name. The original queue is only read, never changed. Use it to set up another printer of the same model, or to try a change on a copy first.
+**Duplicate queue...** in a queue's menu creates a second queue with the same settings under a new name. The original queue is only read, never changed. Use it to set up another printer of the same model, or to try a change on a copy first.
 
 CUPS can't rename a queue. To get the same result, duplicate the queue under the new name, check the copy, then delete the original.
 
@@ -104,7 +104,7 @@ The **Logs & Diagnostics** tab reads CUPS's error log (`/var/log/cups/error_log`
 - **Search and root causes** look through the whole period. The newest matches are listed first; a line that repeats shows once, with a count. The three most frequent causes at the chosen level are listed beside the chart, coloured by the level CUPS logged them at; search finds the rest by name.
 - **Click a row** to see which printers and jobs it covers and the lines just before it. **Summary** folds each kind of line into one row for the whole period. **Hide lines like this** clears noise out of the way; click a bar in the chart to zoom in.
 - **View Logs** on a printer, or **Logs** on a job, opens the tab narrowed to it. **Download** saves the matching lines with the CUPS and macOS versions, ready to send to someone.
-- **CUPS log level** decides what CUPS records: Errors and warnings (the CUPS default), Info or Debug. **Change** opens it in CUPS Settings.
+- **CUPS log level** decides what CUPS records: Errors and warnings (the CUPS default), Info or Debug. **Change** opens it in CUPS settings.
 
 CUPS keeps only the current log and the previous one (`error_log.O`), about 1 MB each by default. If they don't reach back as far as the chosen period, the chart is empty before the log starts, and a download notes where it starts.
 
