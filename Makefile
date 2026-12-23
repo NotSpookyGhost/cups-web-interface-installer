@@ -1,5 +1,11 @@
 .PHONY: all build build-ui build-go build-universal build-all test test-live run run-mock clean
 
+# The version the binary reports. Local builds are "dev"; the release workflow
+# passes the tag's version, as in `make build VERSION=0.2.1`. "=" rather than
+# "?=", so a VERSION in the shell's environment can't stamp a local build.
+VERSION = dev
+VERSION_FLAG := -X github.com/PaperCutSoftware/cups-web-interface/internal/version.Version=$(VERSION)
+
 all: build
 
 build-ui:
@@ -8,13 +14,13 @@ build-ui:
 
 build-go:
 	@echo "Compiling native Go binary..."
-	go build -trimpath -o bin/cups-webui ./cmd/cups-webui
+	go build -trimpath -ldflags="$(VERSION_FLAG)" -o bin/cups-webui ./cmd/cups-webui
 
 build-universal: build-ui
 	@echo "Compiling Universal (Apple Silicon + Intel) binary..."
 	@mkdir -p bin
-	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o bin/cups-webui-arm64 ./cmd/cups-webui
-	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o bin/cups-webui-amd64 ./cmd/cups-webui
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w $(VERSION_FLAG)" -o bin/cups-webui-arm64 ./cmd/cups-webui
+	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags="-s -w $(VERSION_FLAG)" -o bin/cups-webui-amd64 ./cmd/cups-webui
 	lipo -create -output bin/cups-webui bin/cups-webui-arm64 bin/cups-webui-amd64
 	@rm bin/cups-webui-arm64 bin/cups-webui-amd64
 	@echo "Universal binary complete: ./bin/cups-webui"
