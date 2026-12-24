@@ -18,6 +18,7 @@ type Server struct {
 	token               string
 	launchAgentDisabled bool
 	presets             *presetStore
+	portableOnly        bool
 
 	// peerIsSameUser reports whether a request's connection is owned by the
 	// user running the server. Replaced in tests.
@@ -63,7 +64,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/v1/auth/status", s.handleAuthStatus)
 	s.mux.HandleFunc("POST /api/v1/auth/session", s.handleAuthSession)
 
-	// API v1 routes
+	// Common printer defaults and preset routes.
 	s.mux.HandleFunc("GET /api/v1/presets", s.handleListPresets)
 	s.mux.HandleFunc("POST /api/v1/presets/import", s.handleImportPreset)
 	s.mux.HandleFunc("GET /api/v1/printers/{name}/builtin-presets", s.handleListBuiltinPresets)
@@ -71,41 +72,11 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/v1/printers/{name}/presets", s.handleCreatePreset)
 	s.mux.HandleFunc("DELETE /api/v1/presets/{preset}", s.handleDeletePreset)
 	s.mux.HandleFunc("POST /api/v1/printers/{name}/presets/{preset}/apply", s.handleApplyPreset)
-	s.mux.HandleFunc("GET /api/v1/system/status", s.handleSystemStatus)
-	s.mux.HandleFunc("GET /api/v1/events", s.handleEvents)
 	s.mux.HandleFunc("GET /api/v1/printers", s.handleGetPrinters)
-	s.mux.HandleFunc("POST /api/v1/printers", s.handleAddPrinter)
-	s.mux.HandleFunc("GET /api/v1/printers/{name}", s.handleGetPrinter)
-	s.mux.HandleFunc("PUT /api/v1/printers/{name}", s.handleModifyPrinter)
-	s.mux.HandleFunc("PUT /api/v1/printers/{name}/driver", s.handleSetPrinterDriver)
-	s.mux.HandleFunc("POST /api/v1/printers/{name}/duplicate", s.handleDuplicatePrinter)
 	s.mux.HandleFunc("POST /api/v1/printers/{name}/test-page", s.handlePrintTestPage)
-	s.mux.HandleFunc("POST /api/v1/printers/{name}/pause", s.handlePausePrinter)
-	s.mux.HandleFunc("POST /api/v1/printers/{name}/resume", s.handleResumePrinter)
-	s.mux.HandleFunc("POST /api/v1/printers/{name}/default", s.handleSetDefaultPrinter)
-	s.mux.HandleFunc("POST /api/v1/printers/{name}/purge", s.handlePurgePrinter)
-	s.mux.HandleFunc("DELETE /api/v1/printers/{name}", s.handleDeletePrinter)
-	s.mux.HandleFunc("GET /api/v1/jobs", s.handleGetJobs)
-	s.mux.HandleFunc("POST /api/v1/jobs/{id}/cancel", s.handleCancelJob)
-	s.mux.HandleFunc("POST /api/v1/jobs/{id}/hold", s.handleHoldJob)
-	s.mux.HandleFunc("POST /api/v1/jobs/{id}/release", s.handleReleaseJob)
-	s.mux.HandleFunc("POST /api/v1/jobs/{id}/restart", s.handleRestartJob)
 	s.mux.HandleFunc("GET /api/v1/printers/{name}/options", s.handleGetPrinterOptions)
 	s.mux.HandleFunc("PUT /api/v1/printers/{name}/options", s.handleSetPrinterOptions)
-	s.mux.HandleFunc("GET /api/v1/printers/{name}/accessories", s.handleGetAccessories)
-	s.mux.HandleFunc("PUT /api/v1/printers/{name}/accessories", s.handleSetAccessories)
-	s.mux.HandleFunc("POST /api/v1/printers/{name}/accessories/reset", s.handleResetAccessories)
-	// POST: it makes the server contact the device, so it needs the session token.
-	s.mux.HandleFunc("POST /api/v1/printers/{name}/accessories/suggestions", s.handleSuggestAccessories)
-	s.mux.HandleFunc("GET /api/v1/printers/{name}/audit", s.handleGetPrinterAudit)
-	s.mux.HandleFunc("GET /api/v1/audit/summary", s.handleGetFleetAudit)
-	s.mux.HandleFunc("GET /api/v1/drivers", s.handleGetDrivers)
-	s.mux.HandleFunc("POST /api/v1/ppds/validate", s.handleValidatePPD)
-	s.mux.HandleFunc("GET /api/v1/server/settings", s.handleGetServerSettings)
-	s.mux.HandleFunc("PUT /api/v1/server/settings", s.handleSetServerSettings)
-	s.mux.HandleFunc("GET /api/v1/system/logs", s.handleGetSystemLogs)
-	s.mux.HandleFunc("GET /api/v1/system/launchagent", s.handleGetLaunchAgent)
-	s.mux.HandleFunc("POST /api/v1/system/launchagent", s.handleSetStartAtLogin)
+	s.registerManagementRoutes()
 
 	// Static assets and SPA fallback
 	if s.staticFS != nil {

@@ -6,6 +6,7 @@ This fork adds an on-demand macOS app for managing CUPS print queues. Install it
 
 | Version | What changed | Installer |
 | --- | --- | --- |
+| **1.0.9** | Lightweight standalone portable interface: printer list, default settings, shareable presets and test prints only. Full installed edition unchanged. Separate frontend and restricted portable API. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.9) |
 | **1.0.8** | Quick-deploy presets for queue defaults, saved alongside the orange portable app or in the installed user profile. One-click application validates exact supported choices and verifies readback. The USB ZIP includes a Start Here guide for Windows and macOS. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.8) |
 | **1.0.7** | Integrates PaperCut 0.2.0 queue names and issue filters, redesigned Add/Duplicate Queue drawers with location and sharing options, address and duplicate-name improvements, filter-aware diagnostic causes and version display. Keeps the dedicated Queue Defaults page, native on-demand app, green installed icon and orange USB Portable app. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.7) |
 | **1.0.6** | Integrates PaperCut queue creation and PPD upload fixes, job and printer diagnostics, local log filtering/export, dark-mode and dialog improvements, and preserves the dedicated Queue Defaults page and on-demand native app. Includes an orange-icon Portable app for USB. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.6) |
@@ -15,6 +16,8 @@ This fork adds an on-demand macOS app for managing CUPS print queues. Install it
 | **1.0.2** | Adds an on-demand Mac installer and fixes the app blocking restart or shutdown. This older build opens the interface in your browser. | [Download 1.0.2 from release Assets](https://github.com/NotSpookyGhost/cups-web-interface/releases/tag/v1.0.2) |
 
 ### Portable USB option
+
+From 1.0.9, the portable app opens a simple local printer list with Default options and Test print actions. It uses a separate compact frontend and disables unrelated management APIs. Full queue management remains in the installed edition.
 
 Extract the Portable ZIP to a writable USB drive (or a local folder). Open **CUPS Web UI Portable.app**, change printer options, close it, then eject the USB drive. Its orange icon and window title distinguish it from the installed green app. Both editions use the same CUPS defaults and run only while open; neither installs a login service. macOS 14+ and Intel/Apple Silicon are supported by the universal build. The packages are not Developer ID signed or notarized.
 

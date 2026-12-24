@@ -17,3 +17,5 @@ temp_*
 # Internal docs (not published)
 [Ss]ecurity_architecture.md
 spec.md
+
+/internal/web/portable-dist/

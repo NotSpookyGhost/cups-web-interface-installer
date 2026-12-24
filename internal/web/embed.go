@@ -1,3 +1,5 @@
+//go:build !portable
+
 package web
 
 import (
@@ -7,6 +9,8 @@ import (
 
 //go:embed all:dist
 var distFS embed.FS
+
+const PortableBuild = false
 
 // GetFS returns the filesystem pointing to embedded static assets in dist.
 func GetFS() fs.FS {

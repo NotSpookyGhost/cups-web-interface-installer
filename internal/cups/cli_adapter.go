@@ -169,6 +169,34 @@ func (a *CLIAdapter) GetPrinters() ([]Printer, error) {
 	return result, nil
 }
 
+// GetPortablePrinters avoids job enumeration, driver audits, URI and sharing queries.
+func (a *CLIAdapter) GetPortablePrinters() ([]Printer, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), a.timeout)
+	defer cancel()
+	status, err := a.runCommand(ctx, "lpstat", "-p")
+	if err != nil {
+		var commandError *CommandError
+		if errors.As(err, &commandError) && strings.Contains(strings.ToLower(commandError.Detail), "no destinations added") {
+			return []Printer{}, nil
+		}
+		return nil, fmt.Errorf("failed to list print queues: %w", err)
+	}
+	classes, _ := a.runCommand(ctx, "lpstat", "-c")
+	printers := ParseCombinedStatus(status, classes)
+	details, _ := a.runCommand(ctx, "lpstat", "-l", "-p")
+	if details != "" {
+		ParsePrinterDetails(printers, details)
+	}
+	result := make([]Printer, 0, len(printers))
+	for _, p := range printers {
+		if !p.IsClass {
+			result = append(result, Printer{Name: p.Name, Info: p.Info, State: p.State})
+		}
+	}
+	sort.Slice(result, func(i, j int) bool { return strings.ToLower(result[i].Name) < strings.ToLower(result[j].Name) })
+	return result, nil
+}
+
 // sharedQueues returns each queue's printer-is-shared value, read with one
 // CUPS-Get-Printers request. The map is empty if cupsd can't be asked.
 func (a *CLIAdapter) sharedQueues(ctx context.Context) map[string]bool {

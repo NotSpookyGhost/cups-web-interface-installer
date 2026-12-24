@@ -1,0 +1,21 @@
+@import "tailwindcss" source(none);
+@source "./PortableApp.tsx";
+@source "./components/QueueDefaultsPage.tsx";
+@source "./components/QueuePresets.tsx";
+@source "./components/ErrorBoundary.tsx";
+@custom-variant dark (&:where(.dark, .dark *));
+@theme {
+ --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+ --color-brand-50: #fff4e8;
+ --color-brand-300: #fdba74;
+ --color-brand-400: #fb923c;
+ --color-brand-500: #ea580c;
+ --color-brand-600: #c2410c;
+ --color-brand-700: #9a3412;
+ --color-brand-800: #7c2d12;
+ --color-brand-950: #431407;
+}
+:root { color-scheme: light; }
+:root.dark { color-scheme: dark; }
+button:not(:disabled), summary { cursor: pointer; }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; }

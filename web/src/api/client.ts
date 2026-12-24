@@ -168,6 +168,10 @@ export const api = {
     return handleResponse<SystemStatus>(res);
   },
 
+  async getPortablePrinters(): Promise<Pick<Printer, 'name' | 'info' | 'state'>[]> {
+    return handleResponse(await apiFetch(`${API_BASE}/printers`));
+  },
+
   async getPrinters(): Promise<Printer[]> {
     const res = await apiFetch(`${API_BASE}/printers`);
     return handleResponse<Printer[]>(res);

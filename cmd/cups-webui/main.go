@@ -90,6 +90,9 @@ func runServer() {
 	desktop := flag.Bool("desktop-session", false, "Private stdio handshake for the native app")
 	portable := flag.Bool("portable-presets", false, "Store presets beside the portable app")
 	flag.Parse()
+	if web.PortableBuild {
+		*portable = true
+	}
 	if *portable && !*desktop {
 		log.Fatal("Portable presets require desktop mode")
 	}
@@ -128,6 +131,8 @@ func runServer() {
 		executable, err := os.Executable()
 		if err == nil {
 			srv.EnablePresets(*portable, executable)
+		} else if *portable {
+			log.Fatal("Could not locate portable app")
 		}
 	}
 

@@ -1,11 +1,11 @@
-CUPS WEB UI PORTABLE 1.0.8
+CUPS WEB UI PORTABLE 1.0.9
 =========================
 For macOS 14 or newer (Intel and Apple Silicon).
 No installation or Terminal commands required.
 
 1. DOWNLOAD AND PREPARE THE USB
 Download the Portable ZIP from the GitHub release:
-https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.8
+https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.9
 Check SHA256SUMS.txt against the downloaded ZIP when possible.
 
 WINDOWS
@@ -31,7 +31,9 @@ MAC
   https://support.apple.com/en-us/102445
 - If a Windows-extracted app fails to open, extract the original ZIP on the Mac
   instead. Don't disable Gatekeeper or ignore a malware/damage warning.
-- Select the local printer queue, then More options > Default Options.
+- Select the local printer queue, then click Default options. Use Test print
+  to send a test page from the printer list, or Send test print after saving
+  defaults. The tool reports job submission, not successful paper output.
 - Make changes and choose Save Defaults. CUPS may require admin authorization.
 
 3. CREATE AND QUICK-DEPLOY PRESETS
@@ -62,6 +64,13 @@ MAC
   to the library but never applies it. The recipient must choose a queue and
   click Apply preset. Duplicate names aren't overwritten.
 - The installed edition stores its presets in the local user's profile instead.
+
+The portable edition is intentionally limited to local printer selection, queue
+defaults, presets, and test prints. Queue creation/deletion, driver management,
+jobs/logs, diagnostics, hardware accessories and server settings are available
+only in the full installed edition. To check actual duplex output, print a
+separate two-page Letter document with a colour patch and a top-edge marker,
+without a saved print-job preset overriding queue defaults.
 
 4. EJECT
 - Close the last window or use Command+Q. Wait for the app to exit, then eject.

@@ -64,7 +64,7 @@ export function booleanChoices(option: PrinterOption) {
 
 export function selectableChoice(option: PrinterOption, value: string) {
   // Bare CUPS "Custom" is a marker, not a measured size or valid typed value.
-  return value.toLowerCase() !== 'custom' && option.choices.some(choice => choice.name === value);
+  return !['custom', '_custom'].includes(value.toLowerCase()) && option.choices.some(choice => choice.name === value);
 }
 
 export function changedDefaults(options: PrinterOption[], saved: Record<string, string>, draft: Record<string, string>) {

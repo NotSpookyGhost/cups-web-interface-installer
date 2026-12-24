@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowLeft, Loader2, Save, Search, Sliders } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Loader2, Save, Search, Sliders, Printer as PrintIcon } from 'lucide-react';
 import { api } from '../api/client';
 import { QueuePresets } from './QueuePresets';
 import type { Printer, PrinterOption } from '../types/cups';
 import { booleanChoices, changedDefaults, defaultTabs, optionValue, optionsForTab, selectableChoice, type DefaultsTab } from '../utils/queueDefaults';
 
 interface Props {
-  printer: Printer;
+  printer: Pick<Printer, 'name' | 'info'>;
+  portable?: boolean;
   onCancel: () => void;
   onSaved: () => void;
 }
@@ -17,7 +18,7 @@ function defaultsFrom(options: PrinterOption[]) {
   return Object.fromEntries(options.map(option => [option.key, optionValue(option)]));
 }
 
-export function QueueDefaultsPage({ printer, onCancel, onSaved }: Props) {
+export function QueueDefaultsPage({ printer, onCancel, onSaved, portable = false }: Props) {
   const [options, setOptions] = useState<PrinterOption[]>([]);
   const [saved, setSaved] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState<Record<string, string>>({});
@@ -28,6 +29,7 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved }: Props) {
   const inFlight = useRef(false);
   const [loadVersion, setLoadVersion] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [message, setMessage] = useState('');
   const [saveError, setSaveError] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const errorBox = useRef<HTMLDivElement>(null);
@@ -65,7 +67,7 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved }: Props) {
   const update = (option: PrinterOption, value: string) => {
     if (!selectableChoice(option, value)) return;
     setDraft(previous => ({ ...previous, [option.key]: value }));
-    setSaveError(null);
+    setSaveError(null); setMessage('');
   };
 
   const save = async () => {
@@ -91,6 +93,9 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved }: Props) {
           })) });
         }
         setSaveError('CUPS did not confirm every change. Review the values here before trying again.');
+      } else if (portable) {
+        setOptions(latest.general); setSaved(values); setDraft(values);
+        setMessage('Defaults saved and verified. You can send a test print.');
       } else {
         onSaved();
       }
@@ -101,6 +106,16 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved }: Props) {
       inFlight.current = false;
       setSaving(false);
     }
+  };
+
+  const testPrint = async () => {
+    if (inFlight.current || count || loading || loadError || saveError) return;
+    inFlight.current = true; setSaving(true); setMessage('');
+    try {
+      const result = await api.printTestPage(printer.name);
+      setMessage(`Test page submitted to CUPS (job ${result.job_id}).`);
+    } catch (err) {setMessage('Could not send test page: '+(err instanceof Error ? err.message : 'Unknown error'));}
+    finally {inFlight.current = false; setSaving(false);}
   };
 
   return (
@@ -123,11 +138,12 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved }: Props) {
         </div>
       </div>
 
+      {message && <p role="status" className="rounded-md border border-slate-200 bg-white p-3 text-sm dark:border-slate-700 dark:bg-slate-800">{message}</p>}
       {!loading && !loadError && <QueuePresets printer={printer} options={options} draft={draft} changes={changes} disabled={saving}
         onBusy={busy => { inFlight.current = busy; setSaving(busy); }}
         onApplied={latest => {
           const values = defaultsFrom(latest);
-          setOptions(latest); setSaved(values); setDraft(values); setSaveError(null);
+          setOptions(latest); setSaved(values); setDraft(values); setSaveError(null); setMessage('');
         }} onUnverified={() => {
           setLoading(true); setLoadError(null); setLoadVersion(v => v + 1);
         }} />}
@@ -241,7 +257,9 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved }: Props) {
           <p aria-live="polite" className="text-sm text-slate-600 dark:text-slate-300">
             {count > 0 ? `${count} unsaved ${count === 1 ? 'change' : 'changes'}` : 'No unsaved changes'}
           </p>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {portable && <button type="button" onClick={()=>void testPrint()} disabled={saving || loading || !!loadError || !!saveError || !!count}
+              className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700"><PrintIcon size={16}/> Send test print</button>}
             <button type="button" disabled={saving} onClick={onCancel}
               className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700">Cancel</button>
             <button type="submit" disabled={!count || saving || loading || !!loadError}

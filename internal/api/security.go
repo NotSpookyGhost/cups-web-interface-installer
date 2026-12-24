@@ -224,6 +224,13 @@ func (s *Server) securityMiddleware(next http.Handler) http.Handler {
 			}
 		}
 
+		if s.portableOnly && strings.HasPrefix(r.URL.Path, "/api/") {
+			_, pattern := s.mux.Handler(r)
+			if !portableRouteAllowed(pattern) {
+				writeError(w, http.StatusForbidden, "This action is not available in the portable edition.")
+				return
+			}
+		}
 		next.ServeHTTP(w, r)
 	})
 }

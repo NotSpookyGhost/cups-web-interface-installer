@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:portable": "tsc -b && vite build --mode portable",
     "lint": "oxlint",
     "preview": "vite preview"
   },

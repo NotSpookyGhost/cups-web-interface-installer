@@ -5,7 +5,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 out="${1:-"$root/dist"}"
 mkdir -p "$out"
-version=1.0.8
+version=1.0.9
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 app="$stage/payload/CUPS Web UI.app"
@@ -34,6 +34,15 @@ done
 portable="$stage/portable/CUPS Web UI Portable.app"
 mkdir -p "$stage/portable"
 ditto "$app" "$portable"
+# Build only the field-service frontend into a separate universal binary.
+(cd "$root/web" && npm run build:portable)
+for arch in arm64 amd64; do
+  (cd "$root" && CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" \
+    go build -tags portable -trimpath -ldflags="-s -w" -o "$stage/portable-server-$arch" ./cmd/cups-webui)
+done
+/usr/bin/lipo -create "$stage/portable-server-arm64" "$stage/portable-server-amd64" -output "$portable/Contents/MacOS/cups-webui"
+chmod 0755 "$portable/Contents/MacOS/cups-webui"
+/usr/bin/codesign --force --sign - "$portable/Contents/MacOS/cups-webui"
 cp "$here/PortableIcon.icns" "$portable/Contents/Resources/AppIcon.icns"
 for arch in arm64 x86_64; do
   /usr/bin/xcrun clang -target "$arch-apple-macos14.0" -O2 -fblocks \

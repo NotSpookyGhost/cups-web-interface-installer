@@ -38,6 +38,7 @@ type presetStore struct {
 // EnablePresets is only called for native desktop sessions. The executable path
 // comes from the running binary, never an HTTP client.
 func (s *Server) EnablePresets(portable bool, executable string) {
+	s.portableOnly = portable
 	p := &presetStore{portable: portable}
 	if portable {
 		// .../CUPS Web UI Portable.app/Contents/MacOS/cups-webui
@@ -79,7 +80,7 @@ func presetValid(p queuePreset) bool {
 		return false
 	}
 	for k, v := range p.Options {
-		if !presetKeyOK(k) || strings.EqualFold(v, "custom") || v == "" || v != strings.TrimSpace(v) || !cups.IsValidOptionValue(v) {
+		if !presetKeyOK(k) || (strings.EqualFold(v, "custom") || strings.EqualFold(v, "_custom")) || v == "" || v != strings.TrimSpace(v) || !cups.IsValidOptionValue(v) {
 			return false
 		}
 	}
@@ -210,7 +211,7 @@ func presetMatch(opts *cups.PrinterOptionsResponse, name string, values map[stri
 	}
 	for k, v := range values {
 		found := false
-		if presetKeyOK(k) && !strings.EqualFold(v, "custom") {
+		if presetKeyOK(k) && !strings.EqualFold(v, "custom") && !strings.EqualFold(v, "_custom") {
 			for _, o := range opts.General {
 				if o.Key != k || presetSensitive(o.DisplayName) {
 					continue
@@ -388,6 +389,11 @@ func (s *Server) applyPresetValues(w http.ResponseWriter, name string, opts *cup
 	if len(pending) > 0 || len(bad) > 0 {
 		writeError(w, 409, fmt.Sprintf("CUPS did not confirm every preset option (%d unconfirmed). Reload and review the queue before retrying.", len(pending)+len(bad)))
 		return
+	}
+	if s.portableOnly {
+		copy := *latest
+		copy.Accessories = []cups.PrinterOption{}
+		latest = &copy
 	}
 	writeJSON(w, 200, map[string]any{"changed": len(changes), "options": latest})
 }

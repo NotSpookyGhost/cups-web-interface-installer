@@ -5,7 +5,7 @@ import type { Printer, PrinterOption } from '../types/cups';
 import { selectableChoice } from '../utils/queueDefaults';
 
 interface Props {
-  printer: Printer;
+  printer: Pick<Printer, 'name' | 'info'>;
   options: PrinterOption[];
   draft: Record<string, string>;
   changes: Record<string, string>;

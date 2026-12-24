@@ -1,0 +1,36 @@
+//go:build !portable
+
+package api
+
+func (s *Server) registerManagementRoutes() {
+	s.mux.HandleFunc("GET /api/v1/system/status", s.handleSystemStatus)
+	s.mux.HandleFunc("GET /api/v1/events", s.handleEvents)
+	s.mux.HandleFunc("POST /api/v1/printers", s.handleAddPrinter)
+	s.mux.HandleFunc("GET /api/v1/printers/{name}", s.handleGetPrinter)
+	s.mux.HandleFunc("PUT /api/v1/printers/{name}", s.handleModifyPrinter)
+	s.mux.HandleFunc("PUT /api/v1/printers/{name}/driver", s.handleSetPrinterDriver)
+	s.mux.HandleFunc("POST /api/v1/printers/{name}/duplicate", s.handleDuplicatePrinter)
+	s.mux.HandleFunc("POST /api/v1/printers/{name}/pause", s.handlePausePrinter)
+	s.mux.HandleFunc("POST /api/v1/printers/{name}/resume", s.handleResumePrinter)
+	s.mux.HandleFunc("POST /api/v1/printers/{name}/default", s.handleSetDefaultPrinter)
+	s.mux.HandleFunc("POST /api/v1/printers/{name}/purge", s.handlePurgePrinter)
+	s.mux.HandleFunc("DELETE /api/v1/printers/{name}", s.handleDeletePrinter)
+	s.mux.HandleFunc("GET /api/v1/jobs", s.handleGetJobs)
+	s.mux.HandleFunc("POST /api/v1/jobs/{id}/cancel", s.handleCancelJob)
+	s.mux.HandleFunc("POST /api/v1/jobs/{id}/hold", s.handleHoldJob)
+	s.mux.HandleFunc("POST /api/v1/jobs/{id}/release", s.handleReleaseJob)
+	s.mux.HandleFunc("POST /api/v1/jobs/{id}/restart", s.handleRestartJob)
+	s.mux.HandleFunc("GET /api/v1/printers/{name}/accessories", s.handleGetAccessories)
+	s.mux.HandleFunc("PUT /api/v1/printers/{name}/accessories", s.handleSetAccessories)
+	s.mux.HandleFunc("POST /api/v1/printers/{name}/accessories/reset", s.handleResetAccessories)
+	s.mux.HandleFunc("POST /api/v1/printers/{name}/accessories/suggestions", s.handleSuggestAccessories)
+	s.mux.HandleFunc("GET /api/v1/printers/{name}/audit", s.handleGetPrinterAudit)
+	s.mux.HandleFunc("GET /api/v1/audit/summary", s.handleGetFleetAudit)
+	s.mux.HandleFunc("GET /api/v1/drivers", s.handleGetDrivers)
+	s.mux.HandleFunc("POST /api/v1/ppds/validate", s.handleValidatePPD)
+	s.mux.HandleFunc("GET /api/v1/server/settings", s.handleGetServerSettings)
+	s.mux.HandleFunc("PUT /api/v1/server/settings", s.handleSetServerSettings)
+	s.mux.HandleFunc("GET /api/v1/system/logs", s.handleGetSystemLogs)
+	s.mux.HandleFunc("GET /api/v1/system/launchagent", s.handleGetLaunchAgent)
+	s.mux.HandleFunc("POST /api/v1/system/launchagent", s.handleSetStartAtLogin)
+}

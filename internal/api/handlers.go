@@ -29,6 +29,10 @@ func (s *Server) handleSystemStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleGetPrinters(w http.ResponseWriter, r *http.Request) {
+	if s.portableOnly {
+		s.handlePortablePrinters(w)
+		return
+	}
 	printers, err := s.adapter.GetPrinters()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -248,6 +252,12 @@ func (s *Server) handleGetPrinterOptions(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	if s.portableOnly {
+		copy := *opts
+		copy.Accessories = []cups.PrinterOption{}
+		writeJSON(w, http.StatusOK, &copy)
+		return
+	}
 	writeJSON(w, http.StatusOK, opts)
 }
 
@@ -278,6 +288,17 @@ func (s *Server) handleSetPrinterOptions(w http.ResponseWriter, r *http.Request)
 		}
 	}
 
+	if s.portableOnly {
+		opts, err := s.adapter.GetPrinterOptions(name)
+		if err != nil {
+			writeError(w, 409, "Could not read current queue defaults.")
+			return
+		}
+		if bad := portableUnsupported(opts, name, req.Options); len(bad) > 0 {
+			writeError(w, 409, "Unsupported options: "+strings.Join(bad, ", "))
+			return
+		}
+	}
 	if err := s.adapter.SetPrinterOptions(name, req.Options); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
