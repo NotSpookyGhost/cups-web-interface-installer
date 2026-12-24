@@ -17,6 +17,7 @@ type Server struct {
 	events              *EventBroadcaster
 	token               string
 	launchAgentDisabled bool
+	presets             *presetStore
 
 	// peerIsSameUser reports whether a request's connection is owned by the
 	// user running the server. Replaced in tests.
@@ -63,6 +64,13 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/v1/auth/session", s.handleAuthSession)
 
 	// API v1 routes
+	s.mux.HandleFunc("GET /api/v1/presets", s.handleListPresets)
+	s.mux.HandleFunc("POST /api/v1/presets/import", s.handleImportPreset)
+	s.mux.HandleFunc("GET /api/v1/printers/{name}/builtin-presets", s.handleListBuiltinPresets)
+	s.mux.HandleFunc("POST /api/v1/printers/{name}/builtin-presets/{preset}/apply", s.handleApplyBuiltinPreset)
+	s.mux.HandleFunc("POST /api/v1/printers/{name}/presets", s.handleCreatePreset)
+	s.mux.HandleFunc("DELETE /api/v1/presets/{preset}", s.handleDeletePreset)
+	s.mux.HandleFunc("POST /api/v1/printers/{name}/presets/{preset}/apply", s.handleApplyPreset)
 	s.mux.HandleFunc("GET /api/v1/system/status", s.handleSystemStatus)
 	s.mux.HandleFunc("GET /api/v1/events", s.handleEvents)
 	s.mux.HandleFunc("GET /api/v1/printers", s.handleGetPrinters)

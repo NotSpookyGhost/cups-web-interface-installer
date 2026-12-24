@@ -5,7 +5,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 out="${1:-"$root/dist"}"
 mkdir -p "$out"
-version=1.0.7
+version=1.0.8
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 app="$stage/payload/CUPS Web UI.app"
@@ -37,7 +37,7 @@ ditto "$app" "$portable"
 cp "$here/PortableIcon.icns" "$portable/Contents/Resources/AppIcon.icns"
 for arch in arm64 x86_64; do
   /usr/bin/xcrun clang -target "$arch-apple-macos14.0" -O2 -fblocks \
-    '-DAPP_DISPLAY_NAME="CUPS Web UI Portable"' "$here/Launcher.c" -o "$stage/portable-$arch"
+    -DPORTABLE_PRESETS=1 '-DAPP_DISPLAY_NAME="CUPS Web UI Portable"' "$here/Launcher.c" -o "$stage/portable-$arch"
 done
 /usr/bin/lipo -create "$stage/portable-arm64" "$stage/portable-x86_64" \
   -output "$portable/Contents/MacOS/CUPSWebUILauncher"
@@ -48,7 +48,8 @@ done
 /usr/bin/codesign --verify --deep --strict "$portable"
 /usr/bin/codesign --verify --deep --strict "$app"
 zip="$out/CUPS-Web-UI-$version-Portable-Unsigned.zip"
-/usr/bin/ditto -c -k --sequesterRsrc --keepParent "$portable" "$zip"
+cp "$here/START-HERE.txt" "$stage/portable/START-HERE.txt"
+/usr/bin/ditto -c -k --sequesterRsrc "$stage/portable" "$zip"
 pkg="$out/CUPS-Web-UI-$version-Release-Unsigned.pkg"
 # One interactive launch, never a login agent or elevated server.
 mkdir -p "$stage/scripts"

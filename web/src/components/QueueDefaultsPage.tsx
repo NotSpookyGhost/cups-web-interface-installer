@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowLeft, Loader2, Save, Search, Sliders } from 'lucide-react';
 import { api } from '../api/client';
+import { QueuePresets } from './QueuePresets';
 import type { Printer, PrinterOption } from '../types/cups';
 import { booleanChoices, changedDefaults, defaultTabs, optionValue, optionsForTab, selectableChoice, type DefaultsTab } from '../utils/queueDefaults';
 
@@ -121,6 +122,15 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved }: Props) {
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Used for new print jobs unless the app or user overrides them.</p>
         </div>
       </div>
+
+      {!loading && !loadError && <QueuePresets printer={printer} options={options} draft={draft} changes={changes} disabled={saving}
+        onBusy={busy => { inFlight.current = busy; setSaving(busy); }}
+        onApplied={latest => {
+          const values = defaultsFrom(latest);
+          setOptions(latest); setSaved(values); setDraft(values); setSaveError(null);
+        }} onUnverified={() => {
+          setLoading(true); setLoadError(null); setLoadVersion(v => v + 1);
+        }} />}
 
       <form onSubmit={event => { event.preventDefault(); void save(); }} className="overflow-clip rounded-md border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
         <div role="tablist" aria-label="Queue defaults sections" className="flex overflow-x-auto border-b border-slate-200 bg-slate-50 px-3 dark:border-slate-700 dark:bg-slate-900/50">

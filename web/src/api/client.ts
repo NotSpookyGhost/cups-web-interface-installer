@@ -38,6 +38,9 @@ export interface LogsQuery {
   row?: string;
 }
 
+export interface QueuePreset { name: string; options: Record<string, string> }
+export interface BuiltinPreset extends QueuePreset { id: string; unsupported: string[] }
+
 const API_BASE = '/api/v1';
 
 // Session token management: reads token from URL query or sessionStorage, then cleans URL
@@ -239,6 +242,34 @@ export const api = {
       method: 'DELETE',
     });
     return handleResponse<void>(res);
+  },
+
+  async getPresets(): Promise<{ portable: boolean; presets: QueuePreset[] }> {
+    return handleResponse(await apiFetch(`${API_BASE}/presets`));
+  },
+
+  async getBuiltinPresets(queue: string): Promise<BuiltinPreset[]> {
+    return handleResponse(await apiFetch(`${API_BASE}/printers/${encodeURIComponent(queue)}/builtin-presets`));
+  },
+
+  async importPreset(file: unknown): Promise<QueuePreset> {
+    return handleResponse(await apiFetch(`${API_BASE}/presets/import`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(file),
+    }));
+  },
+
+  async createPreset(queue: string, preset: QueuePreset): Promise<QueuePreset> {
+    return handleResponse(await apiFetch(`${API_BASE}/printers/${encodeURIComponent(queue)}/presets`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(preset),
+    }));
+  },
+
+  async deletePreset(name: string): Promise<void> {
+    return handleResponse(await apiFetch(`${API_BASE}/presets/${encodeURIComponent(name)}`, { method: 'DELETE' }));
+  },
+
+  async applyPreset(queue: string, name: string, builtin = false): Promise<{ changed: number; options: PrinterOptionsResponse }> {
+    return handleResponse(await apiFetch(`${API_BASE}/printers/${encodeURIComponent(queue)}/${builtin ? "builtin-presets" : "presets"}/${encodeURIComponent(name)}/apply`, { method: 'POST' }));
   },
 
   async getPrinterOptions(name: string): Promise<PrinterOptionsResponse> {

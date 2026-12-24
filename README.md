@@ -6,6 +6,7 @@ This fork adds an on-demand macOS app for managing CUPS print queues. Install it
 
 | Version | What changed | Installer |
 | --- | --- | --- |
+| **1.0.8** | Quick-deploy presets for queue defaults, saved alongside the orange portable app or in the installed user profile. One-click application validates exact supported choices and verifies readback. The USB ZIP includes a Start Here guide for Windows and macOS. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.8) |
 | **1.0.7** | Integrates PaperCut 0.2.0 queue names and issue filters, redesigned Add/Duplicate Queue drawers with location and sharing options, address and duplicate-name improvements, filter-aware diagnostic causes and version display. Keeps the dedicated Queue Defaults page, native on-demand app, green installed icon and orange USB Portable app. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.7) |
 | **1.0.6** | Integrates PaperCut queue creation and PPD upload fixes, job and printer diagnostics, local log filtering/export, dark-mode and dialog improvements, and preserves the dedicated Queue Defaults page and on-demand native app. Includes an orange-icon Portable app for USB. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.6) |
 | **1.0.5** | Adds a white printer outline on a green app icon in Finder and the Dock. Includes the native window and on-demand behavior from 1.0.4. | [Download the unsigned 1.0.5 installer from release Assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.5) |
@@ -16,6 +17,10 @@ This fork adds an on-demand macOS app for managing CUPS print queues. Install it
 ### Portable USB option
 
 Extract the Portable ZIP to a writable USB drive (or a local folder). Open **CUPS Web UI Portable.app**, change printer options, close it, then eject the USB drive. Its orange icon and window title distinguish it from the installed green app. Both editions use the same CUPS defaults and run only while open; neither installs a login service. macOS 14+ and Intel/Apple Silicon are supported by the universal build. The packages are not Developer ID signed or notarized.
+
+### Quick-deploy presets
+
+Open a queue's Default Options. Two included presets set Letter paper, monochrome one-sided or colour long-edge two-sided (only when all three recognized driver choices are supported). Use **Export** and **Import preset** to share individual JSON presets; importing does not modify any queue or overwrite a duplicate name. To create your own, configure the desired values, use **Create preset**, choose which options to include, then save the named preset. Saving a preset does not modify the queue. On another queue, click **Apply preset** to set the defaults in one operation. The exact option keys and choices must exist on the destination driver; mismatches block application before any write. The app checks CUPS readback. Credentials and installable accessories are excluded. On the portable version, the preset file **CUPS Web UI Presets.json** lives beside the .app. Preserve that file when updating the app; no queue names, addresses, logs or jobs are stored. The installed app stores presets in the local user profile. See the [Start Here guide](./packaging/macos/START-HERE.txt) included in the ZIP for Windows and Mac USB preparation.
 
 ### Using the macOS app
 

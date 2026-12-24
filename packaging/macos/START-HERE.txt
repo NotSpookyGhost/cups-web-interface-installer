@@ -1,0 +1,69 @@
+CUPS WEB UI PORTABLE 1.0.8
+=========================
+For macOS 14 or newer (Intel and Apple Silicon).
+No installation or Terminal commands required.
+
+1. DOWNLOAD AND PREPARE THE USB
+Download the Portable ZIP from the GitHub release:
+https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.8
+Check SHA256SUMS.txt against the downloaded ZIP when possible.
+
+WINDOWS
+- Use a writable USB drive that both Windows and macOS can read, e.g. exFAT.
+  Formatting erases files; do not format a drive that already has data without
+  making a backup.
+- In File Explorer, right-click the ZIP, choose Extract All, and open that folder.
+- Copy the complete CUPS Web UI Portable.app folder and this guide to the USB.
+  Windows displays the .app as a folder; macOS displays the application.
+- Keep the original ZIP on the drive as a fallback in case Windows extraction
+  loses Mac-specific file attributes. Eject the USB safely.
+
+MAC
+- Double-click the ZIP in Finder to extract it.
+- Copy the orange CUPS Web UI Portable.app and this guide to a writable USB
+  folder. Safely eject the drive.
+
+2. RUN ON THE TARGET MAC
+- Insert the USB, open it in Finder, and double-click CUPS Web UI Portable.
+- This is an unsigned (not Developer ID signed/not notarized) build. If macOS
+  cannot verify the developer, only proceed if you trust the official download
+  and your organization's policy permits it. See Apple's guidance:
+  https://support.apple.com/en-us/102445
+- If a Windows-extracted app fails to open, extract the original ZIP on the Mac
+  instead. Don't disable Gatekeeper or ignore a malware/damage warning.
+- Select the local printer queue, then More options > Default Options.
+- Make changes and choose Save Defaults. CUPS may require admin authorization.
+
+3. CREATE AND QUICK-DEPLOY PRESETS
+- Two included presets are available immediately: Black & White / 1-Sided /
+  Letter, and Colour / 2-Sided / Letter (long-edge binding). They match
+  recognized option/choice names and won't apply if a setting is unsupported
+  or ambiguous. They don't modify paper trays, finishing or other defaults.
+- To make your own preset, in Queue Defaults configure the desired values.
+- Under Quick-deploy presets, click Create preset, name it, and choose the
+  settings to include (all or just the ones you changed). Save preset.
+- Saving a preset does NOT change the printer. Save Defaults separately if
+  you also want to configure the original queue.
+- On another Mac, open the app from the same folder, select a queue and open
+  Default Options. Choose a compatible preset and click Apply preset. CUPS
+  rechecks every saved option against the current driver and verifies readback.
+  Unsupported choices block the entire preset before any write. If CUPS cannot
+  confirm every change, review the current defaults before retrying.
+- Only selected default-option keys and choices are carried between Macs. No
+  queue names, printer addresses, credentials, jobs, logs or accessories.
+- Presets are saved as CUPS Web UI Presets.json BESIDE the application, not
+  inside its signed app bundle. Keep that file when updating the application;
+  copy it with the app when moving to a new USB. Back it up as you would any
+  other file. A read-only or translocated application cannot save to the USB:
+  move the complete app to a writable folder using Finder, reopen, and retry.
+  No automatic fallback to saving presets in a different Mac's profile.
+- Share a saved preset with Export. Send the resulting JSON file to another
+  technician; they click Import preset and select it. Import adds the preset
+  to the library but never applies it. The recipient must choose a queue and
+  click Apply preset. Duplicate names aren't overwritten.
+- The installed edition stores its presets in the local user's profile instead.
+
+4. EJECT
+- Close the last window or use Command+Q. Wait for the app to exit, then eject.
+- Saved printer defaults stay on the Mac. The USB stores the application and
+  your explicitly created presets, not the Mac's printer queue list.

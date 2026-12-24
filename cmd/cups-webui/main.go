@@ -88,7 +88,11 @@ func runServer() {
 	mockMode := flag.Bool("mock", false, "Run with mock CUPS data (useful for dev and testing)")
 	autoOpen := flag.Bool("open", false, "Open browser automatically on start")
 	desktop := flag.Bool("desktop-session", false, "Private stdio handshake for the native app")
+	portable := flag.Bool("portable-presets", false, "Store presets beside the portable app")
 	flag.Parse()
+	if *portable && !*desktop {
+		log.Fatal("Portable presets require desktop mode")
+	}
 	if *desktop {
 		if *autoOpen || *host != "127.0.0.1" || os.Geteuid() == 0 {
 			log.Fatal("Desktop mode requires an unprivileged user, IPv4 loopback and no browser launch")
@@ -121,6 +125,10 @@ func runServer() {
 	srv := api.NewServer(adapter, serverFS, token)
 	if *desktop {
 		srv.DisableLaunchAgent()
+		executable, err := os.Executable()
+		if err == nil {
+			srv.EnablePresets(*portable, executable)
+		}
 	}
 
 	addr := fmt.Sprintf("%s:%d", *host, *port)

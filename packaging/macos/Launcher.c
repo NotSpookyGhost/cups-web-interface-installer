@@ -228,7 +228,11 @@ static int start_server(void) {
     if (fcntl(sockets[0],F_SETFL,O_NONBLOCK)<0) {
         const int rc=errno; close(sockets[0]); close(sockets[1]); return rc;
     }
+    #ifdef PORTABLE_PRESETS
+    char *args[] = { binary, "-desktop-session", "-portable-presets", mock ? "-mock" : NULL, NULL };
+#else
     char *args[] = { binary, "-desktop-session", mock ? "-mock" : NULL, NULL };
+#endif
     posix_spawn_file_actions_t actions;
     int rc = posix_spawn_file_actions_init(&actions);
     if (rc==0) {
