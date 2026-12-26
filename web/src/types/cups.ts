@@ -199,6 +199,7 @@ export interface PrinterOption {
   display_name: string;
   default_value: string;
   current_value: string;
+  driver_default?: string;
   choices: OptionChoice[];
   group: 'general' | 'accessories' | string;
 }

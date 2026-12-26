@@ -3,7 +3,7 @@
 # The version the binary reports. Local builds are "dev"; the release workflow
 # passes the tag's version, as in `make build VERSION=0.2.1`. "=" rather than
 # "?=", so a VERSION in the shell's environment can't stamp a local build.
-VERSION = 1.0.7
+VERSION = 1.0.10
 VERSION_FLAG := -X github.com/PaperCutSoftware/cups-web-interface/internal/version.Version=$(VERSION)
 
 all: build

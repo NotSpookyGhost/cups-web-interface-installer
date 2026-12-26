@@ -82,7 +82,7 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved, portable = false
       const latest = await api.getPrinterOptions(printer.name);
       const values = defaultsFrom(latest.general);
       const mismatch = latest.printer_name !== printer.name ||
-        Object.entries(changes).some(([key, value]) => !Object.hasOwn(values, key) || values[key] !== value);
+        Object.entries(changes).some(([key, value]) => latest.general.find(o => o.key === key)?.driver_default !== value);
       if (mismatch) {
         if (latest.printer_name === printer.name) {
           setOptions(latest.general);
@@ -134,7 +134,7 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved, portable = false
             <span className="font-semibold text-slate-900 dark:text-slate-100">{printer.info || printer.name}</span>
             {printer.info && printer.info !== printer.name && <span className="ml-2 text-slate-500 dark:text-slate-400">({printer.name})</span>}
           </p>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Used for new print jobs unless the app or user overrides them.</p>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Saved on the selected CUPS queue. Existing per-user overrides and saved app presets remain unchanged; network clients may inherit only some settings.</p>
         </div>
       </div>
 
@@ -227,6 +227,9 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved, portable = false
                               <label htmlFor={id} className="block break-words text-sm font-semibold">{option.display_name || option.key}</label>
                               {tab === 'advanced' && <p className="break-all font-mono text-xs text-slate-500 dark:text-slate-400">{option.key}</p>}
                               {changed && <span className="text-xs font-medium text-brand-700 dark:text-brand-300">Changed</span>}
+                              {!option.driver_default && <p className="text-xs text-amber-700 dark:text-amber-400">Queue default could not be read; displayed value may be a user override.</p>}
+                              {option.driver_default && option.current_value && option.driver_default !== option.current_value &&
+                                <p className="text-xs text-amber-700 dark:text-amber-400">This user has a different value ({option.current_value}); it will not be changed.</p>}
                             </div>
                             {binary && shown ? (
                               <div className="flex items-center gap-2">

@@ -4,14 +4,14 @@ import "time"
 
 // Printer represents a configured CUPS printer or class.
 type Printer struct {
-	Name            string   `json:"name"`
-	URI             string   `json:"uri"`
-	Info            string   `json:"info"`
-	Location        string   `json:"location"`
-	State           string   `json:"state"` // "idle", "printing", "stopped", "error", "unknown"
-	StateMessage    string   `json:"state_message"`
-	IsDefault       bool     `json:"is_default"`
-	IsShared        bool     `json:"is_shared"`
+	Name            string          `json:"name"`
+	URI             string          `json:"uri"`
+	Info            string          `json:"info"`
+	Location        string          `json:"location"`
+	State           string          `json:"state"` // "idle", "printing", "stopped", "error", "unknown"
+	StateMessage    string          `json:"state_message"`
+	IsDefault       bool            `json:"is_default"`
+	IsShared        bool            `json:"is_shared"`
 	IsClass         bool            `json:"is_class"`
 	AcceptingJobs   bool            `json:"accepting_jobs"`
 	QueuedJobsCount int             `json:"queued_jobs_count"`
@@ -271,19 +271,21 @@ type SystemStatus struct {
 
 // OptionChoice represents a selectable choice for a printer option.
 type OptionChoice struct {
-	Name      string `json:"name"`      // e.g. "A4" or "DuplexNoTumble"
-	Label     string `json:"label"`     // e.g. "A4" or "Long-Edge Binding"
+	Name      string `json:"name"`       // e.g. "A4" or "DuplexNoTumble"
+	Label     string `json:"label"`      // e.g. "A4" or "Long-Edge Binding"
 	IsDefault bool   `json:"is_default"` // true if marked with * in lpoptions
 }
 
 // PrinterOption represents a configurable PPD option.
 type PrinterOption struct {
-	Key          string         `json:"key"`          // e.g. "PageSize", "Duplex"
-	DisplayName  string         `json:"display_name"` // e.g. "Media Size", "2-Sided Printing"
-	DefaultValue string         `json:"default_value"`
-	CurrentValue string         `json:"current_value"`
-	Choices      []OptionChoice `json:"choices"`
-	Group        string         `json:"group"` // "general", "accessories"
+	Key          string `json:"key"`          // e.g. "PageSize", "Duplex"
+	DisplayName  string `json:"display_name"` // e.g. "Media Size", "2-Sided Printing"
+	DefaultValue string `json:"default_value"`
+	CurrentValue string `json:"current_value"`
+	// DriverDefault is the actual queue PPD default, distinct from user lpoptions.
+	DriverDefault string         `json:"driver_default,omitempty"`
+	Choices       []OptionChoice `json:"choices"`
+	Group         string         `json:"group"` // "general", "accessories"
 }
 
 // PrinterOptionsResponse wraps options grouped for UI presentation.

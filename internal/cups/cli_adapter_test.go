@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -168,8 +169,13 @@ func TestCLIAdapterSetPrinterOptions(t *testing.T) {
 		t.Skip("no choices for option")
 	}
 
-	// Put the option back afterwards.
-	if was := firstOpt.CurrentValue; was != "" {
+	// Put the driver file's value back afterwards: CurrentValue can be the
+	// account's own lpoptions value, which the save no longer writes.
+	was := firstOpt.DriverDefault
+	if was == "" {
+		was = firstOpt.CurrentValue
+	}
+	if was != "" {
 		t.Cleanup(func() {
 			if err := adapter.SetPrinterOptions(target, map[string]string{firstOpt.Key: was}); err != nil {
 				t.Errorf("couldn't set %s back to %q on %q: %v", firstOpt.Key, was, target, err)
@@ -337,5 +343,61 @@ func TestPPDReadFailures(t *testing.T) {
 				t.Fatalf("got %q, want it to contain %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// Exercise the real CLI adapter against stub executables only, never a printer.
+// A successful lpadmin must not call lpoptions; a stale queue must not write.
+func TestQueueDefaultsAreQueueOnlyAndRejectDeletedQueue(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "log")
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("COMMAND_LOG", log)
+	scripts := map[string]string{
+		"lpstat":    "#!/bin/sh\nprintf '%s\\n' \"lpstat $*\" >> \"$COMMAND_LOG\"\ncase \"$2\" in Deleted) echo 'lpstat: Invalid destination name in list.' >&2; exit 1;; Offline) echo 'Unable to connect to server' >&2; exit 1;; esac\n",
+		"lpadmin":   "#!/bin/sh\nprintf '%s\\n' \"lpadmin $*\" >> \"$COMMAND_LOG\"\n",
+		"lpoptions": "#!/bin/sh\nprintf '%s\\n' \"lpoptions $*\" >> \"$COMMAND_LOG\"\n",
+	}
+	for n, script := range scripts {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte(script), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := NewCLIAdapter()
+	if err := a.SetPrinterOptions("Office", map[string]string{"PageSize": "A4"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetPrinterOptions("Deleted", map[string]string{"PageSize": "A4"}); !errors.Is(err, ErrPrinterNotFound) {
+		t.Fatalf("expected missing queue, got %v", err)
+	}
+	if err := a.SetPrinterOptions("Offline", map[string]string{"PageSize": "A4"}); err == nil || errors.Is(err, ErrPrinterNotFound) {
+		t.Fatalf("expected check error, not 404, got %v", err)
+	}
+	got, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "lpstat -p Office\nlpadmin -p Office -o PageSize=A4\nlpstat -p Deleted\nlpstat -p Offline\n"
+	if string(got) != want {
+		t.Fatalf("unexpected commands %q; want %q", got, want)
+	}
+}
+
+func TestApplyPPDDefaultsSeparatesUserOverrides(t *testing.T) {
+	resp := ParseLpoptionsOutput("Office", "PageSize/Paper Size: *Letter A4\nDuplex/Sides: None *DuplexNoTumble\nColorModel/Colour: Color *Gray")
+	ppd := ParsePPDSummary([]byte("*PPD-Adobe: \"4.3\"\n*DefaultPageSize: A4\n*DefaultDuplex: None\n"))
+	ApplyPPDDefaults(resp, ppd)
+	byKey := map[string]PrinterOption{}
+	for _, o := range resp.General {
+		byKey[o.Key] = o
+	}
+	if byKey["PageSize"].DriverDefault != "A4" || byKey["PageSize"].CurrentValue != "Letter" {
+		t.Fatalf("user override concealed queue value: %+v", byKey["PageSize"])
+	}
+	if byKey["Duplex"].DriverDefault != "None" || byKey["Duplex"].CurrentValue != "DuplexNoTumble" {
+		t.Fatalf("wrong duplex readback: %+v", byKey["Duplex"])
+	}
+	if byKey["ColorModel"].DriverDefault != "" {
+		t.Fatal("missing driver default must remain unknown")
 	}
 }

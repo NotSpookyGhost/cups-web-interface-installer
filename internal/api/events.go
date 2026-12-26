@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"sync"
@@ -62,24 +63,50 @@ func (b *EventBroadcaster) Broadcast(event SSEEvent) {
 	}
 }
 
+// sseWriteTimeout bounds each write to an event stream, so a client that
+// stops reading can't hold the handler forever.
+const sseWriteTimeout = 10 * time.Second
+
 // handleEvents streams real-time updates via Server-Sent Events (SSE).
+//
+// The server's WriteTimeout covers a whole response, which would cut the
+// stream off after 15 seconds and make the browser reconnect over and over
+// (ERR_INCOMPLETE_CHUNKED_ENCODING). Each write gets its own deadline instead.
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
-	flusher, ok := w.(http.Flusher)
+	_, ok := w.(http.Flusher)
 	if !ok {
 		writeError(w, http.StatusInternalServerError, "streaming unsupported by server")
 		return
+	}
+	rc := http.NewResponseController(w)
+	send := func(frame string) bool {
+		// A writer without deadlines (such as httptest's recorder) still streams.
+		if err := rc.SetWriteDeadline(time.Now().Add(sseWriteTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			return false
+		}
+		if _, err := fmt.Fprint(w, frame); err != nil {
+			return false
+		}
+		if err := rc.Flush(); err != nil {
+			return false
+		}
+		// Disarm during idle time; next keepalive can arrive after this deadline.
+		if err := rc.SetWriteDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			return false
+		}
+		return true
 	}
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache, no-transform")
 	w.Header().Set("Connection", "keep-alive")
 
-	// Send initial connection comment
-	_, _ = fmt.Fprintf(w, ": connected\n\n")
-	flusher.Flush()
-
 	ch, unsubscribe := s.events.Subscribe()
 	defer unsubscribe()
+	// Subscribe first so no update can slip between connect and subscription.
+	if !send(": connected\n\n") {
+		return
+	}
 
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
@@ -90,11 +117,9 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		case <-ticker.C:
 			pingEvent, _ := json.Marshal(SSEEvent{Type: "ping"})
-			_, err := fmt.Fprintf(w, "data: %s\n\n", pingEvent)
-			if err != nil {
+			if !send(fmt.Sprintf("data: %s\n\n", pingEvent)) {
 				return
 			}
-			flusher.Flush()
 		case event, ok := <-ch:
 			if !ok {
 				return
@@ -103,11 +128,9 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				continue
 			}
-			_, err = fmt.Fprintf(w, "data: %s\n\n", data)
-			if err != nil {
+			if !send(fmt.Sprintf("data: %s\n\n", data)) {
 				return
 			}
-			flusher.Flush()
 		}
 	}
 }

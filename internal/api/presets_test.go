@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"github.com/PaperCutSoftware/cups-web-interface/internal/cups"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -79,7 +80,7 @@ func TestPortablePresetsAcrossSessions(t *testing.T) {
 	if z.General[0].CurrentValue != "4x6" {
 		t.Fatal("incompatible queue changed")
 	}
-	if w := req(b, "POST", "/api/v1/printers/Nonexistent/presets/Office%20duplex/apply", "", true); w.Code != 409 {
+	if w := req(b, "POST", "/api/v1/printers/Nonexistent/presets/Office%20duplex/apply", "", true); w.Code != 404 {
 		t.Fatalf("incompatible: %d %s", w.Code, w.Body)
 	}
 	after, _ := os.ReadFile(file)
@@ -178,5 +179,25 @@ func TestBuiltinsAndImport(t *testing.T) {
 	}
 	if w = req("POST", q+"/presets/Imported/apply", ""); w.Code != 200 {
 		t.Fatalf("imported apply: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestPresetMatchesDriverNotUserOverride(t *testing.T) {
+	response := cups.ParseLpoptionsOutput("Office", "PageSize/Paper Size: *Letter A4\nDuplex/Sides: *None DuplexNoTumble")
+	cups.ApplyPPDDefaults(response, cups.ParsePPDSummary([]byte("*DefaultPageSize: A4\n*DefaultDuplex: None\n")))
+	// The user has Letter but the queue has A4: do not skip a needed write.
+	changes, bad := presetMatch(response, "Office", map[string]string{"PageSize": "Letter"})
+	if len(bad) != 0 || changes["PageSize"] != "Letter" {
+		t.Fatalf("wrong preflight: %v %v", changes, bad)
+	}
+	changes, bad = presetMatch(response, "Office", map[string]string{"PageSize": "A4"})
+	if len(bad) != 0 || len(changes) != 0 {
+		t.Fatal("queue already has A4; no change needed")
+	}
+	// Unknown driver default must not be treated as confirmed.
+	response.General[0].DriverDefault = ""
+	_, bad = presetMatch(response, "Office", map[string]string{"PageSize": "Letter", "Duplex": "None"})
+	if len(bad) != 1 || bad[0] != "PageSize" {
+		t.Fatalf("unknown default not flagged: %v", bad)
 	}
 }

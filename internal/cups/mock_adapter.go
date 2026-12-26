@@ -11,7 +11,7 @@ import (
 
 // MockAdapter provides an in-memory simulation of CUPS printers and queues.
 type MockAdapter struct {
-	mu           sync.RWMutex
+	mu                   sync.RWMutex
 	printers             map[string]*Printer
 	jobs                 []Job
 	options              map[string]*PrinterOptionsResponse
@@ -882,6 +882,9 @@ func (m *MockAdapter) GetPrinterOptions(name string) (*PrinterOptionsResponse, e
 
 	opts, ok := m.options[name]
 	if !ok {
+		if _, exists := m.printers[name]; !exists {
+			return nil, fmt.Errorf("%w: %s", ErrPrinterNotFound, name)
+		}
 		return &PrinterOptionsResponse{
 			PrinterName: name,
 			General:     []PrinterOption{},
@@ -897,6 +900,13 @@ func (m *MockAdapter) GetPrinterOptions(name string) (*PrinterOptionsResponse, e
 	}
 	copy(copyResp.General, opts.General)
 	copy(copyResp.Accessories, opts.Accessories)
+	for _, options := range [][]PrinterOption{copyResp.General, copyResp.Accessories} {
+		for i := range options {
+			if options[i].DriverDefault == "" {
+				options[i].DriverDefault = options[i].DefaultValue
+			}
+		}
+	}
 
 	return copyResp, nil
 }
@@ -907,18 +917,20 @@ func (m *MockAdapter) SetPrinterOptions(name string, options map[string]string) 
 
 	opts, ok := m.options[name]
 	if !ok {
-		return fmt.Errorf("printer %q not found", name)
+		return fmt.Errorf("%w: %s", ErrPrinterNotFound, name)
 	}
 
 	for k, v := range options {
 		for i := range opts.General {
 			if opts.General[i].Key == k {
 				opts.General[i].CurrentValue = v
+				opts.General[i].DriverDefault = v
 			}
 		}
 		for i := range opts.Accessories {
 			if opts.Accessories[i].Key == k {
 				opts.Accessories[i].CurrentValue = v
+				opts.Accessories[i].DriverDefault = v
 			}
 		}
 	}

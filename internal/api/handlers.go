@@ -249,6 +249,10 @@ func (s *Server) handleGetPrinterOptions(w http.ResponseWriter, r *http.Request)
 
 	opts, err := s.adapter.GetPrinterOptions(name)
 	if err != nil {
+		if errors.Is(err, cups.ErrPrinterNotFound) {
+			writeError(w, http.StatusNotFound, fmt.Sprintf("no print queue named %q", name))
+			return
+		}
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -291,6 +295,10 @@ func (s *Server) handleSetPrinterOptions(w http.ResponseWriter, r *http.Request)
 	if s.portableOnly {
 		opts, err := s.adapter.GetPrinterOptions(name)
 		if err != nil {
+			if errors.Is(err, cups.ErrPrinterNotFound) {
+				writeError(w, http.StatusNotFound, fmt.Sprintf("no print queue named %q", name))
+				return
+			}
 			writeError(w, 409, "Could not read current queue defaults.")
 			return
 		}
@@ -300,6 +308,10 @@ func (s *Server) handleSetPrinterOptions(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	if err := s.adapter.SetPrinterOptions(name, req.Options); err != nil {
+		if errors.Is(err, cups.ErrPrinterNotFound) {
+			writeError(w, http.StatusNotFound, fmt.Sprintf("no print queue named %q", name))
+			return
+		}
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

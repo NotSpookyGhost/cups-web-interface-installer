@@ -61,7 +61,7 @@ func portableUnsupported(opts *cups.PrinterOptionsResponse, name string, values 
 		found := false
 		if !strings.EqualFold(v, "custom") && !strings.EqualFold(v, "_custom") {
 			for _, o := range opts.General {
-				if o.Key == k {
+				if o.Key == k && o.DriverDefault != "" {
 					for _, c := range o.Choices {
 						if c.Name == v {
 							found = true

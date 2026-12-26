@@ -39,6 +39,9 @@ interface PrinterTableProps {
   onDefaultOptions: (printer: Printer) => void;
   onConfigure: (printer: Printer, tab?: ConfigModalTab) => void;
   onDelete: (printer: Printer) => void;
+  selected: ReadonlySet<string>;
+  onSelectedChange: (next: Set<string>) => void;
+  onSetDefaultsSelected: (printers: Printer[]) => void;
   onDuplicate: (printer: Printer) => void;
   onAddPrinter: () => void;
   onOpenServerSettings: () => void;
@@ -67,6 +70,7 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
   onDefaultOptions,
   onConfigure,
   onDelete,
+  selected, onSelectedChange, onSetDefaultsSelected,
   onDuplicate,
   onAddPrinter,
   onOpenServerSettings,
@@ -216,6 +220,20 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
         a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
     );
 
+  const selectable = filteredPrinters.filter(p => !p.is_class);
+  const visibleSelected = selectable.filter(p => selected.has(p.name));
+  const selectedPrinters = printers.filter(p => !p.is_class && selected.has(p.name));
+  const hiddenSelected = selectedPrinters.length - visibleSelected.length;
+  const allVisible = selectable.length > 0 && visibleSelected.length === selectable.length;
+  const headerCheckbox = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (headerCheckbox.current) headerCheckbox.current.indeterminate = visibleSelected.length > 0 && !allVisible;
+  }, [visibleSelected.length, allVisible]);
+  function selectVisible(checked: boolean) {
+    const next = new Set(selected);
+    for (const p of selectable) checked ? next.add(p.name) : next.delete(p.name);
+    onSelectedChange(next);
+  }
   const isEnabledSince = (msg?: string) => {
     if (!msg) return false;
     const lower = msg.toLowerCase().trim();
@@ -321,7 +339,13 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
             />
           }
           actions={
-            <>
+            selectedPrinters.length > 0 ? <>
+              <span className="text-sm text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                <strong>{selectedPrinters.length} selected</strong>{hiddenSelected > 0 && ` (${hiddenSelected} hidden)`}
+              </span>
+              <button type="button" className={toolbarButtonClass} onClick={() => onSelectedChange(new Set())}>Clear</button>
+              <button type="button" className={toolbarPrimaryButtonClass} onClick={() => onSetDefaultsSelected(selectedPrinters)}>Set defaults…</button>
+            </> : <>
               <button
                 type="button"
                 onClick={onOpenServerSettings}
@@ -362,6 +386,11 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-900/60 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-slate-700">
+                <th className="py-3 pl-4 pr-1">
+                  <input aria-label="Select all visible print queues" ref={headerCheckbox} type="checkbox"
+                    className="size-4 accent-brand-600" checked={allVisible} disabled={!selectable.length}
+                    onChange={event => selectVisible(event.target.checked)} />
+                </th>
                 <th className="py-3 px-4 sm:px-5">Printer</th>
                 <th className="hidden sm:table-cell py-3 px-4">Status</th>
                 <th className="hidden xl:table-cell py-3 px-4">Driver</th>
@@ -373,7 +402,7 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
             <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
               {filteredPrinters.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-500 dark:text-slate-400">
+                  <td colSpan={7} className="py-12 text-center text-slate-500 dark:text-slate-400">
                     <PrinterIcon className="w-8 h-8 mx-auto mb-2 opacity-40" aria-hidden="true" />
                     {printers.length === 0 ? (
                       <>
@@ -410,6 +439,15 @@ export const PrinterTable: React.FC<PrinterTableProps> = ({
                       key={printer.name}
                       className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50 transition-colors"
                     >
+                      <td className="py-3 pl-4 pr-1 align-top">
+                        {!printer.is_class && <input type="checkbox" aria-label={`Select ${rowLabel}`}
+                          className="mt-1 size-4 accent-brand-600" checked={selected.has(printer.name)}
+                          onChange={event => {
+                            const next = new Set(selected);
+                            event.target.checked ? next.add(printer.name) : next.delete(printer.name);
+                            onSelectedChange(next);
+                          }} />}
+                      </td>
                       {/* Printer column: the name users see, with the queue name under it. It takes the
                           remaining width and truncates, so long names never push Actions out of view */}
                       <td className="py-3 px-4 sm:px-5 w-full max-w-0 align-top">

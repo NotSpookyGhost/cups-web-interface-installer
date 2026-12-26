@@ -187,18 +187,7 @@ func (s *Server) handleListPresets(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"presets": d.Presets, "portable": p.portable})
 }
 func presetCurrent(o cups.PrinterOption) string {
-	if o.CurrentValue != "" {
-		return o.CurrentValue
-	}
-	if o.DefaultValue != "" {
-		return o.DefaultValue
-	}
-	for _, c := range o.Choices {
-		if c.IsDefault {
-			return c.Name
-		}
-	}
-	return ""
+	return o.DriverDefault
 }
 
 // Match only explicit, general option keys and exact driver choices. No
@@ -217,7 +206,7 @@ func presetMatch(opts *cups.PrinterOptionsResponse, name string, values map[stri
 					continue
 				}
 				for _, c := range o.Choices {
-					if c.Name == v {
+					if c.Name == v && presetCurrent(o) != "" {
 						found = true
 						if presetCurrent(o) != v {
 							changes[k] = v
@@ -362,6 +351,10 @@ func (s *Server) handleApplyPreset(w http.ResponseWriter, r *http.Request) {
 	}
 	opts, err := s.adapter.GetPrinterOptions(name)
 	if err != nil {
+		if errors.Is(err, cups.ErrPrinterNotFound) {
+			writeError(w, 404, "CUPS no longer has this queue.")
+			return
+		}
 		writeError(w, 409, "Could not read current queue defaults.")
 		return
 	}
@@ -375,6 +368,10 @@ func (s *Server) applyPresetValues(w http.ResponseWriter, name string, opts *cup
 	}
 	if len(changes) > 0 {
 		if err := s.adapter.SetPrinterOptions(name, changes); err != nil {
+			if errors.Is(err, cups.ErrPrinterNotFound) {
+				writeError(w, 404, "CUPS no longer has this queue.")
+				return
+			}
 			writeError(w, 500, "CUPS could not complete the preset. Recheck current defaults before retrying: "+err.Error())
 			return
 		}

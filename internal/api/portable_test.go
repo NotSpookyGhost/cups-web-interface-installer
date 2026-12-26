@@ -36,11 +36,14 @@ func TestPortableRouteScope(t *testing.T) {
 	if w = req("PUT", q+"/options", `{"options":{"PageSize":"A4","Duplexer":"False"}}`); w.Code != 409 {
 		t.Fatalf("accessory write not rejected: %d", w.Code)
 	}
+	if w = req("PUT", root+"/printers/Deleted_Elsewhere/options", `{"options":{"PageSize":"A4"}}`); w.Code != 404 {
+		t.Fatalf("stale portable queue did not return 404: %d", w.Code)
+	}
 	if w = req("PUT", q+"/options", `{"options":{"PageSize":"A4"}}`); w.Code != 200 {
 		t.Fatalf("default write rejected: %d", w.Code)
 	}
 	opts, _ := m.GetPrinterOptions("Office_LaserJet_Pro")
-	if opts.General[0].CurrentValue != "A4" {
+	if opts.General[0].DriverDefault != "A4" {
 		t.Fatal("default not saved")
 	}
 	if w = req("POST", q+"/test-page", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "job_id") {

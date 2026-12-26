@@ -39,7 +39,7 @@ export function QueuePresets({ printer, options, draft, changes, disabled, onBus
     api.getBuiltinPresets(printer.name).then(result => {if (active) setBuiltins(result);}).catch(err => {if (active && !data) setError(errorText(err));});
     return () => { active = false; };
   }, [reload, printer.name]);
-  const available = options.filter(o => safeKey(o.key) && safeKey(o.display_name) && typeof draft[o.key] === 'string' && selectableChoice(o,draft[o.key]));
+  const available = options.filter(o => !!o.driver_default && safeKey(o.key) && safeKey(o.display_name) && typeof draft[o.key] === 'string' && selectableChoice(o,draft[o.key]));
   const pending = Object.keys(changes).length > 0;
   const start = () => {
     if (running.current || disabled) return false;

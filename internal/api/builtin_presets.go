@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -61,7 +62,7 @@ func builtinDefaults(opts *cups.PrinterOptionsResponse, id string) (builtinPrese
 		ambiguous := false
 		if opts != nil {
 			for _, o := range opts.General {
-				if !presetKeyOK(o.Key) || presetSensitive(o.DisplayName) || !exactAlias(o.Key, role.keys) {
+				if o.DriverDefault == "" || !presetKeyOK(o.Key) || presetSensitive(o.DisplayName) || !exactAlias(o.Key, role.keys) {
 					continue
 				}
 				for _, c := range o.Choices {
@@ -97,6 +98,10 @@ func (s *Server) handleListBuiltinPresets(w http.ResponseWriter, r *http.Request
 	}
 	opts, err := s.adapter.GetPrinterOptions(name)
 	if err != nil || opts == nil || opts.PrinterName != name {
+		if errors.Is(err, cups.ErrPrinterNotFound) {
+			writeError(w, 404, "CUPS no longer has this queue.")
+			return
+		}
 		writeError(w, 409, "Could not read current queue defaults.")
 		return
 	}
@@ -119,6 +124,10 @@ func (s *Server) handleApplyBuiltinPreset(w http.ResponseWriter, r *http.Request
 	defer p.mu.Unlock()
 	opts, err := s.adapter.GetPrinterOptions(name)
 	if err != nil || opts == nil || opts.PrinterName != name {
+		if errors.Is(err, cups.ErrPrinterNotFound) {
+			writeError(w, 404, "CUPS no longer has this queue.")
+			return
+		}
 		writeError(w, 409, "Could not read current queue defaults.")
 		return
 	}

@@ -52,7 +52,7 @@ export function optionsForTab(options: PrinterOption[], tab: DefaultsTab, query 
 }
 
 export function optionValue(option: PrinterOption) {
-  return option.current_value || option.default_value || option.choices.find(choice => choice.is_default)?.name || '';
+  return option.driver_default || option.current_value || option.default_value || option.choices.find(choice => choice.is_default)?.name || '';
 }
 
 export function booleanChoices(option: PrinterOption) {

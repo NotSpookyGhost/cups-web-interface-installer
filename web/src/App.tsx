@@ -8,6 +8,7 @@ import { StuckJobsBanner } from './components/StuckJobsBanner';
 import { QueueDefaultsPage } from './components/QueueDefaultsPage';
 import { PrinterConfigModal, type ConfigModalTab } from './components/PrinterConfigModal';
 import { DeletePrinterModal } from './components/DeletePrinterModal';
+import { BulkDefaultsModal, type BulkDefaultsOutcome } from './components/BulkDefaultsModal';
 import { DuplicatePrinterModal } from './components/DuplicatePrinterModal';
 import { FleetAuditModal } from './components/FleetAuditModal';
 import { AddPrinterModal } from './components/AddPrinterModal';
@@ -95,6 +96,16 @@ export function App() {
   const [isDuplicateOpen, setIsDuplicateOpen] = useState(false);
   const [duplicateSession, setDuplicateSession] = useState(0);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [deleteSession, setDeleteSession] = useState(0);
+  const [selectedQueues, setSelectedQueues] = useState<Set<string>>(new Set());
+  const [bulkTargets, setBulkTargets] = useState<Printer[]>([]);
+  const [bulkSession, setBulkSession] = useState(0);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const openBulkDefaults = (targets: Printer[]) => {
+    setBulkTargets(targets);
+    setBulkSession(n => n + 1);
+    setBulkOpen(true);
+  };
 
   // Dark mode (defaults to light mode)
   // Follow the system appearance until the user picks a theme with the toggle.
@@ -138,6 +149,7 @@ export function App() {
         a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
       );
       setPrinters(sortedPrs);
+      setSelectedQueues(previous => new Set(sortedPrs.filter(p => previous.has(p.name) && !p.is_class).map(p => p.name)));
       setActiveJobs(actJobs);
       setCompletedJobs(compJobs);
       setError(null);
@@ -224,6 +236,11 @@ export function App() {
       const msg = err instanceof Error ? err.message : 'Failed to purge queue';
       showToast(msg, 'error');
     }
+  };
+
+  const handleBulkFinished = async ({ set, complete }: BulkDefaultsOutcome) => {
+    if (complete && set.length) showToast(`Queue defaults verified on ${set.length} ${set.length === 1 ? 'queue' : 'queues'}`);
+    await fetchData(false);
   };
 
   const handleDeletePrinter = async (name: string) => {
@@ -595,8 +612,12 @@ export function App() {
                     setConfigModalTab(tab || 'details');
                     setIsConfigModalOpen(true);
                   }}
+                  selected={selectedQueues}
+                  onSelectedChange={setSelectedQueues}
+                  onSetDefaultsSelected={openBulkDefaults}
                   onDelete={(p) => {
                     setDeleteModalPrinter(p);
+                    setDeleteSession(n => n + 1);
                     setIsDeleteModalOpen(true);
                   }}
                   onDuplicate={(p) => {
@@ -702,16 +723,25 @@ export function App() {
 
         {/* Delete Confirmation Modal */}
         <DeletePrinterModal
+          key={`delete-${deleteSession}`}
           printer={deleteModalPrinter}
           isOpen={isDeleteModalOpen}
           onClose={() => setIsDeleteModalOpen(false)}
           onConfirmDelete={handleDeletePrinter}
         />
 
+        {bulkTargets.length > 0 && (
+          <BulkDefaultsModal key={`bulk-defaults-${bulkSession}`}
+            printers={bulkTargets}
+            isOpen={bulkOpen}
+            onClose={() => setBulkOpen(false)}
+            onFinished={handleBulkFinished}
+          />
+        )}
         {/* Duplicate queue drawer */}
         {duplicateModalPrinter && (
           <DuplicatePrinterModal
-            key={duplicateSession}
+            key={`duplicate-${duplicateSession}`}
             isOpen={isDuplicateOpen}
             printer={duplicateModalPrinter}
             existingPrinters={printers}
