@@ -293,19 +293,11 @@ func (s *Server) handleSetPrinterOptions(w http.ResponseWriter, r *http.Request)
 	}
 
 	if s.portableOnly {
-		opts, err := s.adapter.GetPrinterOptions(name)
-		if err != nil {
-			if errors.Is(err, cups.ErrPrinterNotFound) {
-				writeError(w, http.StatusNotFound, fmt.Sprintf("no print queue named %q", name))
-				return
-			}
-			writeError(w, 409, "Could not read current queue defaults.")
-			return
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(60 * time.Second))
+		if latest, _ := s.applyPortableDefaults(w, name, req.Options, false); latest != nil {
+			writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "message": "queue and user defaults verified"})
 		}
-		if bad := portableUnsupported(opts, name, req.Options); len(bad) > 0 {
-			writeError(w, 409, "Unsupported options: "+strings.Join(bad, ", "))
-			return
-		}
+		return
 	}
 	if err := s.adapter.SetPrinterOptions(name, req.Options); err != nil {
 		if errors.Is(err, cups.ErrPrinterNotFound) {

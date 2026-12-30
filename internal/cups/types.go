@@ -418,6 +418,8 @@ type Adapter interface {
 	SetServerSettings(settings ServerSettings) error
 	GetPrinterOptions(name string) (*PrinterOptionsResponse, error)
 	SetPrinterOptions(name string, options map[string]string) error
+	// ClearUserPrinterOptions removes only the specified signed-in user overrides.
+	ClearUserPrinterOptions(name string, keys []string) error
 	GetPrinterAudit(name string) (*ArchAuditResult, error)
 	GetFleetAudit() (*FleetAuditSummary, error)
 	// GetLogs lists the newest entries matching q from the last q.Hours of

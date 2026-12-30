@@ -67,10 +67,10 @@ export function selectableChoice(option: PrinterOption, value: string) {
   return !['custom', '_custom'].includes(value.toLowerCase()) && option.choices.some(choice => choice.name === value);
 }
 
-export function changedDefaults(options: PrinterOption[], saved: Record<string, string>, draft: Record<string, string>) {
+export function changedDefaults(options: PrinterOption[], saved: Record<string, string>, draft: Record<string, string>, useQueueDefaults: ReadonlySet<string> = new Set()) {
   return Object.fromEntries(options.flatMap(option => {
     const key = option.key;
     const value = draft[key];
-    return typeof value === 'string' && value !== saved[key] && selectableChoice(option, value) ? [[key, value]] : [];
+    return typeof value === 'string' && (value !== saved[key] || (useQueueDefaults.has(key) && !!option.driver_default && !!option.current_value && option.current_value !== option.driver_default)) && selectableChoice(option, value) ? [[key, value]] : [];
   })) as Record<string, string>;
 }

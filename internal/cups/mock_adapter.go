@@ -923,8 +923,15 @@ func (m *MockAdapter) SetPrinterOptions(name string, options map[string]string) 
 	for k, v := range options {
 		for i := range opts.General {
 			if opts.General[i].Key == k {
-				opts.General[i].CurrentValue = v
-				opts.General[i].DriverDefault = v
+				o := &opts.General[i]
+				old := o.DriverDefault
+				if old == "" {
+					old = o.DefaultValue
+				}
+				if o.CurrentValue == old || o.CurrentValue == "" {
+					o.CurrentValue = v
+				}
+				o.DriverDefault = v
 			}
 		}
 		for i := range opts.Accessories {
@@ -935,6 +942,28 @@ func (m *MockAdapter) SetPrinterOptions(name string, options map[string]string) 
 		}
 	}
 
+	return nil
+}
+
+// ClearUserPrinterOptions mirrors lpoptions -r for the simulated account.
+func (m *MockAdapter) ClearUserPrinterOptions(name string, keys []string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	opts, ok := m.options[name]
+	if !ok {
+		return fmt.Errorf("%w: %s", ErrPrinterNotFound, name)
+	}
+	for _, key := range keys {
+		for i := range opts.General {
+			o := &opts.General[i]
+			if o.Key == key {
+				o.CurrentValue = o.DriverDefault
+				if o.CurrentValue == "" {
+					o.CurrentValue = o.DefaultValue
+				}
+			}
+		}
+	}
 	return nil
 }
 

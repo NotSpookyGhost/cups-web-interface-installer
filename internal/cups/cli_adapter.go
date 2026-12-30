@@ -697,6 +697,37 @@ func (a *CLIAdapter) SetPrinterOptions(name string, options map[string]string) e
 	return nil
 }
 
+// ClearUserPrinterOptions removes only the named options, never an entire
+// destination or another account's preferences. Never run lpoptions -r as root:
+// CUPS would edit system-wide defaults instead of the signed-in user's.
+func (a *CLIAdapter) ClearUserPrinterOptions(name string, keys []string) error {
+	if !IsValidPrinterName(name) {
+		return fmt.Errorf("invalid printer name")
+	}
+	for _, key := range keys {
+		if !IsValidOptionKey(key) || key != strings.TrimSpace(key) {
+			return fmt.Errorf("invalid option key")
+		}
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	if os.Getuid() == 0 || os.Geteuid() == 0 {
+		return fmt.Errorf("run the portable app as the signed-in user, not root")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), a.timeout)
+	defer cancel()
+	if _, err := a.runCommand(ctx, "lpstat", "-p", name); err != nil {
+		return fmt.Errorf("could not check the print queue: %w", err)
+	}
+	for _, key := range keys {
+		if _, err := a.runCommand(ctx, "lpoptions", "-p", name, "-r", key); err != nil {
+			return fmt.Errorf("could not clear the user override for %s: %w", key, err)
+		}
+	}
+	return nil
+}
+
 // GetPrinterAudit inspects Mach-O slices and Rosetta 2 dependencies for a specific printer.
 func (a *CLIAdapter) GetPrinterAudit(name string) (*ArchAuditResult, error) {
 	return InspectPrinterArch(name)

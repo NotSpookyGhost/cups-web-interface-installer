@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 )
 
 // Server handles HTTP requests for CUPS webui.
@@ -19,6 +20,7 @@ type Server struct {
 	launchAgentDisabled bool
 	presets             *presetStore
 	portableOnly        bool
+	portableDefaultsMu  sync.Mutex
 
 	// peerIsSameUser reports whether a request's connection is owned by the
 	// user running the server. Replaced in tests.

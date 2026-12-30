@@ -401,3 +401,44 @@ func TestApplyPPDDefaultsSeparatesUserOverrides(t *testing.T) {
 		t.Fatal("missing driver default must remain unknown")
 	}
 }
+
+func TestClearUserPrinterOptionsRunsOnlyTargetedCommands(t *testing.T) {
+	dir := t.TempDir()
+	logfile := filepath.Join(dir, "calls")
+	t.Setenv("PATH", dir)
+	t.Setenv("CALL_LOG", logfile)
+	for _, name := range []string{"lpstat", "lpoptions", "lpadmin"} {
+		script := "#!/bin/sh\nprintf '%s\\n' \"" + name + " $*\" >> \"$CALL_LOG\"\n"
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := NewCLIAdapter()
+	if err := a.ClearUserPrinterOptions("Office", []string{"PageSize", "-x"}); err == nil {
+		t.Fatal("unsafe key accepted")
+	}
+	if _, err := os.Stat(logfile); !os.IsNotExist(err) {
+		t.Fatal("invalid input executed command")
+	}
+	err := a.ClearUserPrinterOptions("Office", []string{"PageSize", "Duplex"})
+	if os.Getuid() == 0 || os.Geteuid() == 0 {
+		if err == nil {
+			t.Fatal("root could modify global defaults")
+		}
+		if _, err := os.Stat(logfile); !os.IsNotExist(err) {
+			t.Fatal("root executed command")
+		}
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(logfile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "lpstat -p Office\nlpoptions -p Office -r PageSize\nlpoptions -p Office -r Duplex\n"
+	if string(raw) != want {
+		t.Fatalf("got %q want %q", string(raw), want)
+	}
+}

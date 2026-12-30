@@ -361,6 +361,12 @@ func (s *Server) handleApplyPreset(w http.ResponseWriter, r *http.Request) {
 	s.applyPresetValues(w, name, opts, selected.Options)
 }
 func (s *Server) applyPresetValues(w http.ResponseWriter, name string, opts *cups.PrinterOptionsResponse, values map[string]string) {
+	if s.portableOnly {
+		if latest, changed := s.applyPortableDefaults(w, name, values, true); latest != nil {
+			writeJSON(w, 200, map[string]any{"changed": changed, "options": latest})
+		}
+		return
+	}
 	changes, bad := presetMatch(opts, name, values)
 	if len(bad) > 0 {
 		writeError(w, 409, "Preset does not match this queue; no changes applied. Unsupported: "+strings.Join(bad, ", "))
@@ -386,11 +392,6 @@ func (s *Server) applyPresetValues(w http.ResponseWriter, name string, opts *cup
 	if len(pending) > 0 || len(bad) > 0 {
 		writeError(w, 409, fmt.Sprintf("CUPS did not confirm every preset option (%d unconfirmed). Reload and review the queue before retrying.", len(pending)+len(bad)))
 		return
-	}
-	if s.portableOnly {
-		copy := *latest
-		copy.Accessories = []cups.PrinterOption{}
-		latest = &copy
 	}
 	writeJSON(w, 200, map[string]any{"changed": len(changes), "options": latest})
 }

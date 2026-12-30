@@ -22,6 +22,7 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved, portable = false
   const [options, setOptions] = useState<PrinterOption[]>([]);
   const [saved, setSaved] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState<Record<string, string>>({});
+  const [useQueueDefaults, setUseQueueDefaults] = useState<ReadonlySet<string>>(new Set());
   const [tab, setTab] = useState<DefaultsTab>('quick');
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -34,7 +35,7 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved, portable = false
   const heading = useRef<HTMLHeadingElement>(null);
   const errorBox = useRef<HTMLDivElement>(null);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  const changes = changedDefaults(options, saved, draft);
+  const changes = changedDefaults(options, saved, draft, portable ? useQueueDefaults : undefined);
   const count = Object.keys(changes).length;
   const active = defaultTabs.find(item => item.id === tab) ?? defaultTabs[0];
   const visible = optionsForTab(options, tab, query);
@@ -52,6 +53,7 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved, portable = false
       setOptions(result.general);
       setSaved(defaults);
       setDraft(defaults);
+      setUseQueueDefaults(new Set());
     }).catch(err => {
       if (current) setLoadError(err instanceof Error ? err.message : 'Could not load queue defaults.');
     }).finally(() => {
@@ -67,6 +69,7 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved, portable = false
   const update = (option: PrinterOption, value: string) => {
     if (!selectableChoice(option, value)) return;
     setDraft(previous => ({ ...previous, [option.key]: value }));
+    setUseQueueDefaults(previous => { const next = new Set(previous); next.delete(option.key); return next; });
     setSaveError(null); setMessage('');
   };
 
@@ -82,7 +85,7 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved, portable = false
       const latest = await api.getPrinterOptions(printer.name);
       const values = defaultsFrom(latest.general);
       const mismatch = latest.printer_name !== printer.name ||
-        Object.entries(changes).some(([key, value]) => latest.general.find(o => o.key === key)?.driver_default !== value);
+        Object.entries(changes).some(([key, value]) => !latest.general.some(o => o.key === key && o.driver_default === value && (!portable || o.current_value === value)));
       if (mismatch) {
         if (latest.printer_name === printer.name) {
           setOptions(latest.general);
@@ -94,14 +97,28 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved, portable = false
         }
         setSaveError('CUPS did not confirm every change. Review the values here before trying again.');
       } else if (portable) {
-        setOptions(latest.general); setSaved(values); setDraft(values);
+        setOptions(latest.general); setSaved(values); setDraft(values); setUseQueueDefaults(new Set());
         setMessage('Defaults saved and verified. You can send a test print.');
       } else {
         onSaved();
       }
     } catch (err) {
       const reason = err instanceof Error ? err.message : 'Unknown error';
-      setSaveError(accepted ? `CUPS accepted the save, but the result could not be verified. ${reason}` : `Could not save queue defaults. ${reason}`);
+      if (portable) {
+        try {
+          const latest = await api.getPrinterOptions(printer.name);
+          if (latest.printer_name === printer.name) {
+            const values = defaultsFrom(latest.general);
+            setOptions(latest.general); setSaved(values);
+            setDraft({ ...values, ...Object.fromEntries(latest.general.flatMap(option => {
+              const value = changes[option.key];
+              return value !== undefined && selectableChoice(option, value) ? [[option.key, value]] : [];
+            })) });
+            setUseQueueDefaults(new Set(Object.keys(changes)));
+          }
+        } catch { /* Preserve current draft until the user reloads. */ }
+      }
+      setSaveError(accepted ? `CUPS accepted the save, but the result could not be verified. ${reason}` : `Could not confirm all defaults. ${reason}`);
     } finally {
       inFlight.current = false;
       setSaving(false);
@@ -134,7 +151,7 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved, portable = false
             <span className="font-semibold text-slate-900 dark:text-slate-100">{printer.info || printer.name}</span>
             {printer.info && printer.info !== printer.name && <span className="ml-2 text-slate-500 dark:text-slate-400">({printer.name})</span>}
           </p>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Saved on the selected CUPS queue. Existing per-user overrides and saved app presets remain unchanged; network clients may inherit only some settings.</p>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{portable ? 'Applied settings update this queue and clear conflicting overrides for the signed-in user. Other settings and saved print presets remain unchanged.' : 'Saved on the selected CUPS queue. Existing per-user overrides and saved app presets remain unchanged; network clients may inherit only some settings.'}</p>
         </div>
       </div>
 
@@ -143,7 +160,7 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved, portable = false
         onBusy={busy => { inFlight.current = busy; setSaving(busy); }}
         onApplied={latest => {
           const values = defaultsFrom(latest);
-          setOptions(latest); setSaved(values); setDraft(values); setSaveError(null); setMessage('');
+          setOptions(latest); setSaved(values); setDraft(values); setUseQueueDefaults(new Set()); setSaveError(null); setMessage('');
         }} onUnverified={() => {
           setLoading(true); setLoadError(null); setLoadVersion(v => v + 1);
         }} />}
@@ -229,7 +246,15 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved, portable = false
                               {changed && <span className="text-xs font-medium text-brand-700 dark:text-brand-300">Changed</span>}
                               {!option.driver_default && <p className="text-xs text-amber-700 dark:text-amber-400">Queue default could not be read; displayed value may be a user override.</p>}
                               {option.driver_default && option.current_value && option.driver_default !== option.current_value &&
-                                <p className="text-xs text-amber-700 dark:text-amber-400">This user has a different value ({option.current_value}); it will not be changed.</p>}
+                                <div className="text-xs text-amber-700 dark:text-amber-400">
+                                  {portable ? <>User setting: {option.choices.find(c => c.name === option.current_value)?.label || option.current_value}. {changed ? 'Will be aligned on save.' : 'Will be kept unless applied.'}
+                                    {!changed && selectableChoice(option, option.driver_default) && <button type="button" disabled={saving} className="ml-1 font-semibold underline" onClick={() => {
+                                      setDraft(previous => ({ ...previous, [option.key]: option.driver_default! }));
+                                      setUseQueueDefaults(previous => new Set([...previous, option.key]));
+                                      setSaveError(null); setMessage('');
+                                    }}>Use queue default</button>}
+                                  </> : <>This user has a different value ({option.current_value}); it will not be changed.</>}
+                                </div>}
                             </div>
                             {binary && shown ? (
                               <div className="flex items-center gap-2">

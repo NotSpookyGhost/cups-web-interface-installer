@@ -38,3 +38,11 @@ test('save payload excludes unchanged, unknown, and unsupported choices', () => 
   });
   assert.deepEqual(changes, { Duplex: 'LongEdge' });
 });
+
+test('portable can explicitly align an unchanged queue setting without touching other overrides', () => {
+  const rows = [{ ...options[0], driver_default: 'Letter', current_value: 'A4' },
+    { ...options[2], driver_default: 'Gray', current_value: 'Color' }];
+  const saved = Object.fromEntries(rows.map(o => [o.key, optionValue(o)]));
+  assert.deepEqual(changedDefaults(rows, saved, saved), {});
+  assert.deepEqual(changedDefaults(rows, saved, saved, new Set(['PageSize'])), { PageSize: 'Letter' });
+});

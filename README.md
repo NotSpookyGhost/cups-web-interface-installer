@@ -6,6 +6,7 @@ This fork adds an on-demand macOS app for managing CUPS print queues. Install it
 
 | Version | What changed | Installer |
 | --- | --- | --- |
+| **1.0.11** | Portable applies queue defaults and clears conflicting user overrides for only the selected settings; manual and preset saves verify both. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.11) |
 | **1.0.10** | Queue-only defaults, stale queue guard, verified bulk defaults (installed edition), event and dialog fixes. Portable remains focused on single-queue defaults, presets and test prints. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.10) |
 | **1.0.9** | Lightweight standalone portable interface: printer list, default settings, shareable presets and test prints only. Full installed edition unchanged. Separate frontend and restricted portable API. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.9) |
 | **1.0.8** | Quick-deploy presets for queue defaults, saved alongside the orange portable app or in the installed user profile. One-click application validates exact supported choices and verifies readback. The USB ZIP includes a Start Here guide for Windows and macOS. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.8) |
@@ -97,7 +98,7 @@ Runs with simulated printers, queues, and diagnostic alerts without requiring ac
 
 The **Default options** editor saves defaults to the queue's own driver file with `lpadmin -p <queue> -o <Option>=<Choice>`. These settings belong to the queue, rather than the current user, and a copied queue uses its copied driver-file defaults. The app checks the queue is still present before writing, reads its driver file back, and reports any unconfirmed value instead of treating user-level values as verification. CUPS does not offer an atomic check-and-modify, so concurrent external deletion during a save is still a limitation.
 
-Your existing `~/.cups/lpoptions` values and saved print-dialog presets are left intact; versions before 1.0.10 may have written per-user overrides. If a print behaves differently from the queue defaults, inspect existing user or app overrides before choosing to remove any yourself. Network clients may inherit some, not necessarily all, queue defaults. A real print is the final check.
+The installed edition leaves existing `~/.cups/lpoptions` values and saved print-dialog presets intact. Starting with 1.0.11, the portable edition removes only conflicting user overrides for settings you explicitly save or apply through a preset, after checking queue defaults. It verifies both the queue and the signed-in user’s effective CUPS values, and reports incomplete results rather than claiming success. Other user options, other accounts, print-dialog presets, and system-wide overrides are untouched. Use **Use queue default** on a conflicting field if the queue already has the desired value. Network clients may inherit some, not necessarily all, queue defaults. A real print is the final check.
 
 ### Bulk defaults (installed edition only)
 
