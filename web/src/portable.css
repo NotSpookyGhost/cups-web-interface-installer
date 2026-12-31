@@ -19,3 +19,21 @@
 :root.dark { color-scheme: dark; }
 button:not(:disabled), summary { cursor: pointer; }
 button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; }
+
+/* Compact technician workspace, scoped to the portable build. */
+.portable-defaults [role="tab"] { padding-block: .5rem; }
+.portable-defaults footer { padding: .5rem .75rem; gap: .5rem; }
+.portable-defaults footer button { padding-block: .375rem; padding-inline: .75rem; }
+.portable-defaults select { padding-block: .375rem; }
+.portable-quick-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem 1rem; }
+.portable-presets button { padding-block: .375rem; }
+.portable-presets > .mt-4 { margin-top: .5rem; }
+.portable-presets > .mt-4 > ul { margin-top: 0; }
+.portable-presets > .mt-4 > ul > li { padding: .5rem .75rem; }
+.portable-presets > .mt-3 { margin-top: .5rem; }
+.portable-saved-presets:not([hidden]):not(:empty) { max-height: 6rem; overflow-y: auto; margin-top: .5rem; padding: .125rem; }
+@media (max-width: 580px) {
+  .portable-quick-grid { grid-template-columns: minmax(0,1fr); }
+}
+/* This noninteractive heading receives programmatic focus on navigation only. */
+.portable-defaults #queue-defaults-heading:focus { outline: none; }

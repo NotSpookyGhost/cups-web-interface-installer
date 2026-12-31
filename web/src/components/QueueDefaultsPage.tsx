@@ -98,7 +98,7 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved, portable = false
         setSaveError('CUPS did not confirm every change. Review the values here before trying again.');
       } else if (portable) {
         setOptions(latest.general); setSaved(values); setDraft(values); setUseQueueDefaults(new Set());
-        setMessage('Defaults saved and verified. You can send a test print.');
+        setMessage('Defaults saved and verified.');
       } else {
         onSaved();
       }
@@ -136,27 +136,29 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved, portable = false
   };
 
   return (
-    <section aria-labelledby="queue-defaults-heading" className="mx-auto max-w-5xl space-y-5">
+    <section aria-labelledby="queue-defaults-heading" className={`mx-auto max-w-5xl ${portable ? "portable-defaults space-y-3" : "space-y-5"}`}>
+      <div className={portable ? "flex items-center gap-2" : "space-y-5"}>
       <button type="button" onClick={onCancel} disabled={saving}
-        className="inline-flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-slate-800 disabled:opacity-60">
+        className="inline-flex shrink-0 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-slate-800 disabled:opacity-60">
         <ArrowLeft size={17} aria-hidden="true" /> Print queues
       </button>
-      <div className="flex items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-md bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300">
+      <div className="flex min-w-0 items-start gap-3">
+        {!portable && <span className="grid size-10 shrink-0 place-items-center rounded-md bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300">
           <Sliders className="size-5" aria-hidden="true" />
-        </span>
+        </span>}
         <div className="min-w-0">
-          <h2 id="queue-defaults-heading" ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight">Queue Defaults</h2>
-          <p className="mt-1 break-words text-sm text-slate-600 dark:text-slate-300">
+          <h2 id="queue-defaults-heading" ref={heading} tabIndex={-1} className={portable ? "break-words text-lg font-semibold tracking-tight" : "text-2xl font-semibold tracking-tight"}>{portable ? printer.info || printer.name : "Queue Defaults"}</h2>
+          {!portable && <p className="mt-1 break-words text-sm text-slate-600 dark:text-slate-300">
             <span className="font-semibold text-slate-900 dark:text-slate-100">{printer.info || printer.name}</span>
             {printer.info && printer.info !== printer.name && <span className="ml-2 text-slate-500 dark:text-slate-400">({printer.name})</span>}
-          </p>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{portable ? 'Applied settings update this queue and clear conflicting overrides for the signed-in user. Other settings and saved print presets remain unchanged.' : 'Saved on the selected CUPS queue. Existing per-user overrides and saved app presets remain unchanged; network clients may inherit only some settings.'}</p>
+          </p>}
+          {portable ? (printer.info && printer.info !== printer.name && <p className="break-all text-xs text-slate-500 dark:text-slate-400">{printer.name}</p>) : <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Saved on the selected CUPS queue. Existing per-user overrides and saved app presets remain unchanged; network clients may inherit only some settings.</p>}
         </div>
       </div>
 
+      </div>
       {message && <p role="status" className="rounded-md border border-slate-200 bg-white p-3 text-sm dark:border-slate-700 dark:bg-slate-800">{message}</p>}
-      {!loading && !loadError && <QueuePresets printer={printer} options={options} draft={draft} changes={changes} disabled={saving}
+      {!loading && !loadError && <QueuePresets compact={portable} printer={printer} options={options} draft={draft} changes={changes} disabled={saving}
         onBusy={busy => { inFlight.current = busy; setSaving(busy); }}
         onApplied={latest => {
           const values = defaultsFrom(latest);
@@ -204,9 +206,9 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved, portable = false
         {defaultTabs.map(item => (
           <div key={item.id} hidden={item.id !== tab} id={`defaults-panel-${item.id}`} role="tabpanel" aria-labelledby={`defaults-tab-${item.id}`}>
             {item.id === tab && (
-              <div className="min-h-64 p-4 sm:p-6" aria-busy={loading || saving}>
-                <h3 className="text-base font-semibold">{active.label}</h3>
-                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{active.description}</p>
+              <div className={portable ? "p-3" : "min-h-64 p-4 sm:p-6"} aria-busy={loading || saving}>
+                {!portable && <><h3 className="text-base font-semibold">{active.label}</h3>
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{active.description}</p></>}
 
                 {tab === 'advanced' && options.length > 0 && (
                   <div className="mt-4 max-w-md">
@@ -230,7 +232,7 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved, portable = false
                         : 'This queue does not expose settings in this section.'}
                     </p>
                   ) : (
-                    <div className="mt-4 divide-y divide-slate-200 border-y border-slate-200 dark:divide-slate-700 dark:border-slate-700">
+                    <div className={portable && tab === "quick" ? "portable-quick-grid" : "mt-4 divide-y divide-slate-200 border-y border-slate-200 dark:divide-slate-700 dark:border-slate-700"}>
                       {visible.map(option => {
                         const value = draft[option.key] ?? '';
                         const binary = booleanChoices(option);
@@ -239,7 +241,7 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved, portable = false
                         const id = `default-input-${option.key}`;
                         const changed = Object.hasOwn(changes, option.key);
                         return (
-                          <div key={option.key} className="grid min-w-0 gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,21rem)] sm:items-center sm:gap-6">
+                          <div key={option.key} className={portable && tab === "quick" ? "grid min-w-0 content-start gap-1.5" : "grid min-w-0 gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,21rem)] sm:items-center sm:gap-6"}>
                             <div className="min-w-0">
                               <label htmlFor={id} className="block break-words text-sm font-semibold">{option.display_name || option.key}</label>
                               {tab === 'advanced' && <p className="break-all font-mono text-xs text-slate-500 dark:text-slate-400">{option.key}</p>}
@@ -247,7 +249,7 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved, portable = false
                               {!option.driver_default && <p className="text-xs text-amber-700 dark:text-amber-400">Queue default could not be read; displayed value may be a user override.</p>}
                               {option.driver_default && option.current_value && option.driver_default !== option.current_value &&
                                 <div className="text-xs text-amber-700 dark:text-amber-400">
-                                  {portable ? <>User setting: {option.choices.find(c => c.name === option.current_value)?.label || option.current_value}. {changed ? 'Will be aligned on save.' : 'Will be kept unless applied.'}
+                                  {portable ? <>User setting: {option.choices.find(c => c.name === option.current_value)?.label || option.current_value}. {changed ? 'Aligns on save.' : 'Kept unless applied.'}
                                     {!changed && selectableChoice(option, option.driver_default) && <button type="button" disabled={saving} className="ml-1 font-semibold underline" onClick={() => {
                                       setDraft(previous => ({ ...previous, [option.key]: option.driver_default! }));
                                       setUseQueueDefaults(previous => new Set([...previous, option.key]));
@@ -283,11 +285,11 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved, portable = false
 
         <footer className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-700 dark:bg-slate-900 sm:px-6">
           <p aria-live="polite" className="text-sm text-slate-600 dark:text-slate-300">
-            {count > 0 ? `${count} unsaved ${count === 1 ? 'change' : 'changes'}` : 'No unsaved changes'}
+            {count > 0 ? `${count} unsaved ${count === 1 ? 'change' : 'changes'}` : portable ? '' : 'No unsaved changes'}
           </p>
           <div className="flex flex-wrap gap-2">
             {portable && <button type="button" onClick={()=>void testPrint()} disabled={saving || loading || !!loadError || !!saveError || !!count}
-              className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700"><PrintIcon size={16}/> Send test print</button>}
+              className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700"><PrintIcon size={16}/> Test print</button>}
             <button type="button" disabled={saving} onClick={onCancel}
               className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700">Cancel</button>
             <button type="submit" disabled={!count || saving || loading || !!loadError}

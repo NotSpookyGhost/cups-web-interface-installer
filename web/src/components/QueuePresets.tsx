@@ -5,6 +5,7 @@ import type { Printer, PrinterOption } from '../types/cups';
 import { selectableChoice } from '../utils/queueDefaults';
 
 interface Props {
+  compact?: boolean;
   printer: Pick<Printer, 'name' | 'info'>;
   options: PrinterOption[];
   draft: Record<string, string>;
@@ -17,14 +18,16 @@ interface Props {
 const button = 'rounded-md border border-slate-300 px-3 py-2 text-sm font-semibold hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:hover:bg-slate-700';
 const primary = 'rounded-md bg-brand-600 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50';
 const safeKey = (key: string) => !/password|passcode|pin|account|username|userid|auth|credential|secureprint|jobname|jobowner|billing/i.test(key.replace(/[ _-]/g, ""));
+const compactNotice = (notice: string) => notice.replace('Uses the driver’s 2-sided option. Binding stays unchanged; check the binding edge in the print dialog.', 'Binding unchanged; check edge in print dialog.');
 const errorText = (err: unknown) => err instanceof Error ? err.message : 'Unexpected error.';
-export function QueuePresets({ printer, options, draft, changes, disabled, onBusy, onApplied, onUnverified }: Props) {
+export function QueuePresets({ compact = false, printer, options, draft, changes, disabled, onBusy, onApplied, onUnverified }: Props) {
   const [data, setData] = useState<{ portable: boolean; presets: QueuePreset[] }>();
   const [builtins, setBuiltins] = useState<BuiltinPreset[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [creating, setCreating] = useState(false);
+  const [showSaved, setShowSaved] = useState(false);
   const [name, setName] = useState('');
   const [keys, setKeys] = useState<string[]>([]);
   const [remove, setRemove] = useState<string | null>(null);
@@ -52,7 +55,7 @@ export function QueuePresets({ printer, options, draft, changes, disabled, onBus
       const captured = Object.fromEntries(available.filter(o => keys.includes(o.key)).map(o => [o.key,draft[o.key]]));
       const result = await api.createPreset(printer.name, { name: name.trim(), options: captured });
       setData(d => d ? { ...d, presets: [...d.presets,result] } : d);
-      setCreating(false); setMessage('Preset saved.'); setName('');
+      setCreating(false); setShowSaved(true); setMessage('Preset saved.'); setName('');
     } catch (err) { setError(errorText(err)); } finally { end(); }
   };
   const apply = async (preset: QueuePreset | BuiltinPreset) => {
@@ -61,7 +64,7 @@ export function QueuePresets({ printer, options, draft, changes, disabled, onBus
       const result = await api.applyPreset(printer.name,"id" in preset ? preset.id : preset.name, "id" in preset);
       if (result.options.printer_name !== printer.name) throw new Error('The queue changed. Reload its defaults.');
       onApplied(result.options.general);
-      setMessage((result.changed ? `Applied ${preset.name}. CUPS confirmed ${result.changed} changed defaults.` : `${preset.name} is already applied.`) + (result.notice ? ` ${result.notice}` : ""));
+      setMessage((result.changed ? `Applied ${preset.name}. CUPS confirmed ${result.changed} changed defaults.` : `${preset.name} is already applied.`) + (result.notice ? ` ${compact ? compactNotice(result.notice) : result.notice}` : ""));
     } catch (err) {
       setError(errorText(err));
       // An unsuccessful verification is not an assurance that CUPS made no changes.
@@ -83,7 +86,7 @@ export function QueuePresets({ printer, options, draft, changes, disabled, onBus
       if (file.size > 1024 * 1024) throw new Error('Preset file is too large.');
       const result = await api.importPreset(JSON.parse(await file.text()));
       setData(d => d ? {...d, presets: [...d.presets, result]} : d);
-      setMessage('Preset imported. Printer defaults have not changed.');
+      setShowSaved(true); setMessage('Preset imported. Printer defaults have not changed.');
     } catch(err) {setError(errorText(err));} finally {end();}
   };
   const deletePreset = async () => {
@@ -95,11 +98,11 @@ export function QueuePresets({ printer, options, draft, changes, disabled, onBus
     } catch (err) { setError(errorText(err)); } finally { end(); }
   };
   if (!data && error === "Presets are available in the desktop app.") return null;
-  return <div className="rounded-md border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
+  return <div className={`rounded-md border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 ${compact ? "portable-presets p-3" : "p-4"}`}>
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="min-w-0">
-        <h3 className="flex items-center gap-2 font-semibold"><Bookmark size={17} aria-hidden="true"/> Quick-deploy presets</h3>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{data?.portable ? 'Saved in the folder beside the portable app. Take them with you.' : 'Reusable queue defaults. Apply only to compatible queues.'}</p>
+        <h3 className="flex items-center gap-2 font-semibold"><Bookmark size={17} aria-hidden="true"/> {compact ? "Presets" : "Quick-deploy presets"}</h3>
+        {!compact && <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{data?.portable ? 'Saved in the folder beside the portable app. Take them with you.' : 'Reusable queue defaults. Apply only to compatible queues.'}</p>}
       </div>
       {data && <div className="flex flex-wrap gap-2"><input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void importPreset(f);}}/>
       <button type="button" className={button} disabled={disabled || busy} onClick={()=>fileInput.current?.click()}><Upload size={14} className="mr-1 inline"/> Import preset</button>
@@ -110,17 +113,18 @@ export function QueuePresets({ printer, options, draft, changes, disabled, onBus
     {error && <div role="alert" className="mt-3 rounded-md bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{error} <button type="button" className="underline" disabled={busy || disabled} onClick={() => {setError(''); setReload(v => v+1); onUnverified();}}>Reload</button></div>}
     {message && <p role="status" className="mt-3 flex gap-2 text-sm text-brand-700 dark:text-brand-300"><Check size={16}/>{message}</p>}
     {builtins.length > 0 && <div className="mt-4">
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Included presets</p>
+      {!compact && <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Included presets</p>}
       <ul className="mt-2 grid gap-2 sm:grid-cols-2">{builtins.map(p=><li key={p.id} className="flex flex-wrap items-center gap-2 rounded-md border border-slate-200 p-3 dark:border-slate-700">
-        <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{p.name}</p><p className="text-xs text-slate-500">{p.unsupported.length ? 'Unsupported: '+p.unsupported.join(', ') : 'Compatible'}</p>{!p.unsupported.length && p.notice && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">{p.notice}</p>}</div>
-        <button type="button" className={primary} disabled={!!p.unsupported.length || pending || disabled || busy || creating} aria-label={`Apply ${p.name}`} onClick={()=>void apply(p)}>Apply preset</button>
+        <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{p.name}</p><p className="text-xs text-slate-500">{p.unsupported.length ? 'Unsupported: '+p.unsupported.join(', ') : compact ? '' : 'Compatible'}</p>{!p.unsupported.length && p.notice && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">{compact ? compactNotice(p.notice) : p.notice}</p>}</div>
+        <button type="button" className={primary} disabled={!!p.unsupported.length || pending || disabled || busy || creating} aria-label={`Apply ${p.name}`} onClick={()=>void apply(p)}>{compact ? "Apply" : "Apply preset"}</button>
       </li>)}</ul>
     </div>}
     {data && <>
-      {pending && <p className="mt-3 text-xs text-slate-600 dark:text-slate-300">Save or cancel your unsaved queue changes before deploying a preset. You can capture the draft below.</p>}
-      {!data.presets.length && !creating && <p className="mt-3 text-sm text-slate-500">No saved presets yet.</p>}
-      {data.presets.length > 0 && <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-slate-500">Saved presets</p>}
-      <ul className="mt-3 space-y-2">
+      {pending && <p className="mt-3 text-xs text-slate-600 dark:text-slate-300">{compact ? "Save or cancel changes to apply a preset." : "Save or cancel your unsaved queue changes before deploying a preset. You can capture the draft below."}</p>}
+      {!compact && !data.presets.length && !creating && <p className="mt-3 text-sm text-slate-500">No saved presets yet.</p>}
+      {!compact && data.presets.length > 0 && <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-slate-500">Saved presets</p>}
+      {compact && data.presets.length > 0 && <button type="button" aria-expanded={showSaved} aria-controls="portable-saved-presets" className="mt-2 text-sm font-semibold text-brand-700 hover:underline dark:text-brand-300" onClick={()=>setShowSaved(v=>!v)}>{showSaved ? "Hide" : "Show"} saved presets ({data.presets.length})</button>}
+      <ul id={compact ? "portable-saved-presets" : undefined} hidden={compact && !showSaved} className={compact ? "portable-saved-presets space-y-2" : "mt-3 space-y-2"}>
         {data.presets.map(p => {
           const unsupported = Object.entries(p.options).filter(([key,value]) => !options.some(o => o.key === key && safeKey(o.key) && safeKey(o.display_name) && selectableChoice(o,value)));
           const compatible = unsupported.length === 0;
@@ -128,7 +132,7 @@ export function QueuePresets({ printer, options, draft, changes, disabled, onBus
             <div className="min-w-0 flex-1"><div className="break-words text-sm font-semibold">{p.name}</div><p className="break-words text-xs text-slate-500 dark:text-slate-400">{Object.keys(p.options).length} defaults · {compatible ? 'Compatible' : `Unsupported: ${unsupported.map(([k])=>k).join(', ')}`}</p>
               <details className="mt-1 text-xs text-slate-600 dark:text-slate-300"><summary>View settings</summary><ul className="mt-1 space-y-1">{Object.entries(p.options).map(([k,v])=><li key={k}>{options.find(o=>o.key===k)?.display_name || k}: {options.find(o=>o.key===k)?.choices.find(c=>c.name===v)?.label || v}</li>)}</ul></details>
             </div>
-            <button type="button" className={primary} disabled={!compatible || pending || disabled || busy || creating} aria-label={`Apply ${p.name} to ${printer.name}`} onClick={()=>void apply(p)}>Apply preset</button>
+            <button type="button" className={primary} disabled={!compatible || pending || disabled || busy || creating} aria-label={`Apply ${p.name} to ${printer.name}`} onClick={()=>void apply(p)}>{compact ? "Apply" : "Apply preset"}</button>
             <button type="button" className={button} disabled={disabled || busy} aria-label={`Export ${p.name}`} onClick={()=>exportPreset(p)}><Download size={15}/> Export</button>
             <button type="button" className={button} disabled={disabled || busy} aria-label={`Delete ${p.name}`} onClick={()=>setRemove(p.name)}><Trash2 size={15}/></button>
           </li>;
