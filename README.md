@@ -55,6 +55,19 @@ Open the installer, then launch **CUPS Web UI** from Applications. For one print
 
 The installed edition changes queue defaults without removing personal overrides.
 
+These screenshots show simulated printers and jobs in version 1.1.0. Click any image to enlarge it.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><a href="./docs/installed/queues.png"><img src="./docs/installed/queues.png" alt="Printer dashboard" width="100%"></a><br><strong>Printer dashboard</strong></td>
+    <td width="50%" valign="top"><a href="./docs/installed/defaults.png"><img src="./docs/installed/defaults.png" alt="Queue defaults" width="100%"></a><br><strong>Queue defaults</strong></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./docs/installed/bulk.png"><img src="./docs/installed/bulk.png" alt="Bulk changes" width="100%"></a><br><strong>Bulk changes</strong></td>
+    <td width="50%" valign="top"><a href="./docs/installed/diagnostics.png"><img src="./docs/installed/diagnostics.png" alt="Logs and diagnostics" width="100%"></a><br><strong>Logs and diagnostics</strong></td>
+  </tr>
+</table>
+
 ## Reference
 
 - [Presets and driver compatibility](./REFERENCE.md#quick-deploy-presets)
