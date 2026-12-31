@@ -27,37 +27,28 @@ Extract the Portable ZIP to a writable USB drive (or a local folder). Open **CUP
 
 [Download the v1.0.11 Portable ZIP](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/download/v1.0.11/CUPS-Web-UI-1.0.11-Portable-Unsigned.zip). Use Windows to prepare the USB drive and macOS to run the app.
 
-<details>
-<summary>Steps 1–4: Prepare the USB drive on Windows</summary>
-
-![Step 1: Extract the Portable ZIP in Windows](./docs/portable/step-01.png)
-
-![Step 2: Open the extracted folder](./docs/portable/step-02.png)
-
-![Step 3: Copy CUPS Web UI Portable.app intact](./docs/portable/step-03.png)
-
-![Step 4: Paste the folder onto the USB drive and eject it](./docs/portable/step-04.png)
-
-</details>
-
-<details>
-<summary>Steps 5–9: Apply a preset, print a test page and eject the drive on macOS</summary>
-
-![Step 5: Open the portable app in Finder on the Mac](./docs/portable/step-05.png)
-
-![Step 6: Choose Default options for the target printer](./docs/portable/step-06.png)
-
-![Step 7: Apply Black & White · 1-Sided · Letter](./docs/portable/step-07.png)
-
-**Apply preset** saves the defaults. You do not need to click **Save Defaults** again.
-
-![Step 8: Check the defaults and click Send test print](./docs/portable/step-08.png)
-
-A job number confirms submission, not physical output. Check the printed page. To verify one-sided printing, print a two-page Letter document with colour using the queue defaults. Look for two separate sheets with grey output and blank backs.
-
-![Step 9: Close the app and eject the USB drive in Finder](./docs/portable/step-09.png)
-
-</details>
+<table>
+  <tr>
+    <td width="50%" valign="top"><a href="./docs/portable/step-01.png"><img src="./docs/portable/step-01.png" alt="Extract the ZIP file." width="100%"></a><br><strong>1.</strong> Extract the ZIP file.</td>
+    <td width="50%" valign="top"><a href="./docs/portable/step-02.png"><img src="./docs/portable/step-02.png" alt="Open the extracted folder." width="100%"></a><br><strong>2.</strong> Open the extracted folder.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./docs/portable/step-03.png"><img src="./docs/portable/step-03.png" alt="Copy the .app folder." width="100%"></a><br><strong>3.</strong> Copy the .app folder.</td>
+    <td width="50%" valign="top"><a href="./docs/portable/step-04.png"><img src="./docs/portable/step-04.png" alt="Paste it onto the USB drive and eject it." width="100%"></a><br><strong>4.</strong> Paste it onto the USB drive and eject it.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./docs/portable/step-05.png"><img src="./docs/portable/step-05.png" alt="Open the app on the Mac." width="100%"></a><br><strong>5.</strong> Open the app on the Mac.</td>
+    <td width="50%" valign="top"><a href="./docs/portable/step-06.png"><img src="./docs/portable/step-06.png" alt="Select Default options for your printer." width="100%"></a><br><strong>6.</strong> Select Default options for your printer.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./docs/portable/step-07.png"><img src="./docs/portable/step-07.png" alt="Apply Black &amp; White · 1-Sided · Letter." width="100%"></a><br><strong>7.</strong> Apply Black &amp; White · 1-Sided · Letter.</td>
+    <td width="50%" valign="top"><a href="./docs/portable/step-08.png"><img src="./docs/portable/step-08.png" alt="Check the defaults and send a test print." width="100%"></a><br><strong>8.</strong> Check the defaults and send a test print.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./docs/portable/step-09.png"><img src="./docs/portable/step-09.png" alt="Close the app and eject the USB drive." width="100%"></a><br><strong>9.</strong> Close the app and eject the USB drive.</td>
+    <td width="50%" valign="top"><strong>Print check</strong><br>Apply preset saves the defaults. A job number confirms submission, not paper output. To check one-sided printing, print two Letter pages with colour using the queue defaults. Expect two sheets with grey output and blank backs.</td>
+  </tr>
+</table>
 
 ### Quick-deploy presets
 
