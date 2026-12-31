@@ -1,11 +1,14 @@
-CUPS WEB UI PORTABLE 1.0.12
+CUPS WEB UI PORTABLE 1.0.13
 =========================
 For macOS 14 or newer (Intel and Apple Silicon).
 No installation or Terminal commands required.
 
+Open CUPS-Portable-Quick-Guide.pdf for the nine illustrated steps.
+The screenshots show version 1.0.11. Printer options vary by driver.
+
 1. DOWNLOAD AND PREPARE THE USB
 Download the Portable ZIP from the GitHub release:
-https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.12
+https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.13
 Check SHA256SUMS.txt against the downloaded ZIP when possible.
 
 WINDOWS

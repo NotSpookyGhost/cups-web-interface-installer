@@ -6,6 +6,7 @@ This fork adds an on-demand macOS app for managing CUPS print queues. Install it
 
 | Version | What changed | Installer |
 | --- | --- | --- |
+| **1.0.13** | Portable ZIP includes the nine-page [illustrated guide](./docs/portable/CUPS-Portable-Quick-Guide.pdf) beside the app. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.13) |
 | **1.0.12** | Supports driver-labelled 2-sided Print Style presets (including Canon-style queues); explicitly selects long-edge binding when offered, otherwise preserves binding and warns the user. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.12) |
 | **1.0.11** | Portable applies queue defaults and clears conflicting user overrides for only the selected settings; manual and preset saves verify both. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.11) |
 | **1.0.10** | Queue-only defaults, stale queue guard, verified bulk defaults (installed edition), event and dialog fixes. Portable remains focused on single-queue defaults, presets and test prints. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.10) |
@@ -26,7 +27,7 @@ Extract the Portable ZIP to a writable USB drive (or a local folder). Open **CUP
 
 #### Portable walkthrough
 
-[Download the v1.0.12 Portable ZIP](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/download/v1.0.12/CUPS-Web-UI-1.0.12-Portable-Unsigned.zip). Use Windows to prepare the USB drive and macOS to run the app. The screenshots show v1.0.11; preset compatibility depends on your printer driver.
+[Download the v1.0.13 Portable ZIP](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/download/v1.0.13/CUPS-Web-UI-1.0.13-Portable-Unsigned.zip). Use Windows to prepare the USB drive and macOS to run the app. The screenshots show v1.0.11; preset compatibility depends on your printer driver.
 
 <table>
   <tr>

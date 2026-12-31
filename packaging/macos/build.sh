@@ -5,7 +5,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 out="${1:-"$root/dist"}"
 mkdir -p "$out"
-version=1.0.12
+version=1.0.13
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 app="$stage/payload/CUPS Web UI.app"
@@ -58,6 +58,7 @@ done
 /usr/bin/codesign --verify --deep --strict "$app"
 zip="$out/CUPS-Web-UI-$version-Portable-Unsigned.zip"
 cp "$here/START-HERE.txt" "$stage/portable/START-HERE.txt"
+cp "$root/docs/portable/CUPS-Portable-Quick-Guide.pdf" "$stage/portable/CUPS-Portable-Quick-Guide.pdf"
 /usr/bin/ditto -c -k --sequesterRsrc "$stage/portable" "$zip"
 pkg="$out/CUPS-Web-UI-$version-Release-Unsigned.pkg"
 # One interactive launch, never a login agent or elevated server.
