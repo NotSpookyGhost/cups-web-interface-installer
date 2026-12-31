@@ -99,9 +99,30 @@ async function main() {
       }
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth), 'horizontal overflow');
     };
-    await fit(1000,700); await screenshot('portable-defaults-1000x700');
+    const aligned = async () => {
+      const geometry = await page.locator('.portable-quick-field').evaluateAll(fields=>fields.map(field=>{
+        const rect = el => { const r=el.getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom}; };
+        const label=rect(field.querySelector('label'));
+        const control=rect(field.querySelector('select, .portable-quick-switch'));
+        const notes=rect(field.lastElementChild);
+        return {label,control,notes,warning:field.lastElementChild.textContent};
+      }));
+      assert.equal(geometry.length,4);
+      for (let i=0;i<geometry.length;i+=2) {
+        const a=geometry[i], b=geometry[i+1];
+        assert(Math.abs(a.label.y-b.label.y)<1, 'Labels not aligned: '+JSON.stringify([a,b]));
+        assert(Math.abs(a.control.y-b.control.y)<1, 'Controls not aligned: '+JSON.stringify([a,b]));
+        assert(Math.abs(a.control.height-b.control.height)<1, 'Control heights differ: '+JSON.stringify([a,b]));
+        assert(Math.abs(a.control.width-b.control.width)<1, 'Control widths differ: '+JSON.stringify([a,b]));
+        for (const item of [a,b]) {
+          if(item.warning.trim()) assert(item.notes.y>=item.control.bottom, 'Notice appears above control: '+JSON.stringify(item));
+        }
+      }
+      return geometry;
+    };
+    await fit(1000,700); await aligned(); await screenshot('portable-defaults-1000x700');
     await fit(1000,728);
-    await fit(900,600); await screenshot('portable-defaults-900x600');
+    await fit(900,600); await aligned(); await screenshot('portable-defaults-900x600');
     await page.getByRole('button',{name:'Show saved presets (20)'}).click();
     const list=page.locator('#portable-saved-presets');
     assert(await list.evaluate(el=>el.scrollHeight>el.clientHeight));
@@ -113,6 +134,7 @@ async function main() {
     assert.equal(await page.getByLabel('Print Style').inputValue(),'Duplex');
     assert.equal(writes.length,1);
     await page.getByLabel('Paper Size').selectOption('A4');
+    await aligned();
     await page.getByRole('button',{name:'Save Defaults'}).click();
     await page.getByText('Defaults saved and verified.').waitFor();
     assert.deepEqual(writes[1],{PageSize:'A4'});
@@ -131,7 +153,23 @@ async function main() {
     await page.reload();
     await page.getByRole('button',{name:'Default options for '+name}).click();
     await page.getByRole('button',{name:'Apply '+builtins[1].name}).waitFor();
+    await aligned();
     await screenshot('portable-dark-1000x700');
+
+    // A wrapped driver label and missing queue default must not move the
+    // neighbouring select. Test two distinct warnings in separate pairs.
+    options=options.map(o=>o.key==='InputSlot' ? {...o,display_name:'Paper Source / Automatic drawer selection when the requested media is available in a matching supported feeder or bypass tray'} :
+      o.key==='PageSize' ? {...o,driver_default:undefined} : o);
+    await page.reload();
+    await page.getByRole('button',{name:'Default options for '+name}).click();
+    await page.getByRole('button',{name:'Apply '+builtins[1].name}).waitFor();
+    await page.getByText('Queue default could not be read; displayed value may be a user override.').waitFor();
+    await page.setViewportSize({width:900,height:600});
+    const wrapped=await aligned();
+    assert(wrapped[1].label.height>wrapped[0].label.height,'Fixture did not wrap its driver label');
+    assert.match(wrapped[0].warning,/Queue default could not be read/);
+    assert.match(wrapped[2].warning,/User setting/);
+    await screenshot('portable-wrapped-labels-900x600');
     assert.deepEqual(errors,[]);
     console.log('Portable layout verified: 1000x700, 1000x728, 900x600, 20 saved presets, 540x400 scroll; keyboard, list test print, preset, defaults save, test print.');
   } finally {await browser.close();server.close();}

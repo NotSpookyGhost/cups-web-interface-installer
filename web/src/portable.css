@@ -25,7 +25,15 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .portable-defaults footer { padding: .5rem .75rem; gap: .5rem; }
 .portable-defaults footer button { padding-block: .375rem; padding-inline: .75rem; }
 .portable-defaults select { padding-block: .375rem; }
-.portable-quick-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem 1rem; }
+/* Each pair shares label, control, and note tracks. Driver labels can wrap
+   and override warnings can grow without shifting the adjacent control. */
+.portable-quick-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .375rem 1rem; }
+.portable-quick-field {
+  display: grid; grid-row: span 3; grid-template-rows: subgrid;
+  align-items: start; padding-bottom: .25rem;
+}
+.portable-quick-switch { min-height: 2rem; }
+.portable-quick-field > select { min-height: 2rem; align-self: start; }
 .portable-presets button { padding-block: .375rem; }
 .portable-presets > .mt-4 { margin-top: .5rem; }
 .portable-presets > .mt-4 > ul { margin-top: 0; }

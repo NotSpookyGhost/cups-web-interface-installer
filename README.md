@@ -6,6 +6,7 @@ This fork adds an on-demand macOS app for managing CUPS print queues. Install it
 
 | Version | What changed | Installer |
 | --- | --- | --- |
+| **1.0.16** | Portable Quick Setup aligns paired labels and controls; override notices appear below their settings. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.16) |
 | **1.0.15** | Portable preset cards stay on one line; binding details are available in a tooltip. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.15) |
 | **1.0.14** | Compact portable workspace: click a queue for presets and Quick Setup, with saved presets in a collapsible list. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.14) |
 | **1.0.13** | Portable ZIP includes the nine-page [illustrated guide](./docs/portable/CUPS-Portable-Quick-Guide.pdf) beside the app. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.13) |
@@ -29,7 +30,7 @@ Extract the Portable ZIP to a writable USB drive (or a local folder). Open **CUP
 
 #### Portable walkthrough
 
-[Download the v1.0.15 Portable ZIP](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/download/v1.0.15/CUPS-Web-UI-1.0.15-Portable-Unsigned.zip). Use Windows to prepare the USB drive and macOS to run the app. The screenshots show v1.0.11; preset compatibility depends on your printer driver.
+[Download the v1.0.16 Portable ZIP](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/download/v1.0.16/CUPS-Web-UI-1.0.16-Portable-Unsigned.zip). Use Windows to prepare the USB drive and macOS to run the app. The screenshots show v1.0.11; preset compatibility depends on your printer driver.
 
 <table>
   <tr>
