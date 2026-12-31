@@ -39,7 +39,7 @@ export interface LogsQuery {
 }
 
 export interface QueuePreset { name: string; options: Record<string, string> }
-export interface BuiltinPreset extends QueuePreset { id: string; unsupported: string[] }
+export interface BuiltinPreset extends QueuePreset { id: string; unsupported: string[]; notice?: string }
 
 const API_BASE = '/api/v1';
 
@@ -272,7 +272,7 @@ export const api = {
     return handleResponse(await apiFetch(`${API_BASE}/presets/${encodeURIComponent(name)}`, { method: 'DELETE' }));
   },
 
-  async applyPreset(queue: string, name: string, builtin = false): Promise<{ changed: number; options: PrinterOptionsResponse }> {
+  async applyPreset(queue: string, name: string, builtin = false): Promise<{ changed: number; options: PrinterOptionsResponse; notice?: string }> {
     return handleResponse(await apiFetch(`${API_BASE}/printers/${encodeURIComponent(queue)}/${builtin ? "builtin-presets" : "presets"}/${encodeURIComponent(name)}/apply`, { method: 'POST' }));
   },
 

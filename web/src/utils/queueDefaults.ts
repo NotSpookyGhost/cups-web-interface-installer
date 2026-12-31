@@ -23,8 +23,8 @@ function quickRole(option: PrinterOption): QuickRole | undefined {
   if (['colormodel', 'colormode', 'printcolormode', 'cncolormode', 'colourmode', 'outputmode'].includes(key) &&
       (key !== 'outputmode' || /colo[u]?r|gr[ae]y|mono/i.test(option.display_name + ' ' + option.choices.map(c => c.name).join(' ')))) return 'colour';
   if (['colormode', 'colourmode', 'printincolor', 'printincolour'].includes(label)) return 'colour';
-  if (['duplex', 'sides', 'cnduplex', 'twosided', 'brduplex'].includes(key) ||
-      ['2sidedprinting', 'twosidedprinting', 'duplexprinting', '2sided', 'twosided', 'printsides'].includes(label)) return 'sides';
+  if (['duplex', 'sides', 'cnduplex', 'twosided', 'brduplex', 'cnprintstyle', 'printstyle', 'cnprintside', 'cnprintsides', 'printsides'].includes(key) ||
+      ['2sidedprinting', 'twosidedprinting', 'duplexprinting', '2sided', 'twosided', 'printsides', 'printstyle', 'sides', 'duplex'].includes(label)) return 'sides';
 }
 
 export function optionSection(option: PrinterOption): OptionSection {

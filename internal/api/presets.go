@@ -358,12 +358,12 @@ func (s *Server) handleApplyPreset(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 409, "Could not read current queue defaults.")
 		return
 	}
-	s.applyPresetValues(w, name, opts, selected.Options)
+	s.applyPresetValues(w, name, opts, selected.Options, "")
 }
-func (s *Server) applyPresetValues(w http.ResponseWriter, name string, opts *cups.PrinterOptionsResponse, values map[string]string) {
+func (s *Server) applyPresetValues(w http.ResponseWriter, name string, opts *cups.PrinterOptionsResponse, values map[string]string, notice string) {
 	if s.portableOnly {
 		if latest, changed := s.applyPortableDefaults(w, name, values, true); latest != nil {
-			writeJSON(w, 200, map[string]any{"changed": changed, "options": latest})
+			writeJSON(w, 200, map[string]any{"changed": changed, "options": latest, "notice": notice})
 		}
 		return
 	}
@@ -393,5 +393,5 @@ func (s *Server) applyPresetValues(w http.ResponseWriter, name string, opts *cup
 		writeError(w, 409, fmt.Sprintf("CUPS did not confirm every preset option (%d unconfirmed). Reload and review the queue before retrying.", len(pending)+len(bad)))
 		return
 	}
-	writeJSON(w, 200, map[string]any{"changed": len(changes), "options": latest})
+	writeJSON(w, 200, map[string]any{"changed": len(changes), "options": latest, "notice": notice})
 }

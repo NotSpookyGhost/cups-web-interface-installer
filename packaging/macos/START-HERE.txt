@@ -1,11 +1,11 @@
-CUPS WEB UI PORTABLE 1.0.11
+CUPS WEB UI PORTABLE 1.0.12
 =========================
 For macOS 14 or newer (Intel and Apple Silicon).
 No installation or Terminal commands required.
 
 1. DOWNLOAD AND PREPARE THE USB
 Download the Portable ZIP from the GitHub release:
-https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.11
+https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.12
 Check SHA256SUMS.txt against the downloaded ZIP when possible.
 
 WINDOWS
@@ -42,9 +42,11 @@ MAC
 
 3. CREATE AND QUICK-DEPLOY PRESETS
 - Two included presets are available immediately: Black & White / 1-Sided /
-  Letter, and Colour / 2-Sided / Letter (long-edge binding). They match
-  recognized option/choice names and won't apply if a setting is unsupported
-  or ambiguous. They don't modify paper trays, finishing or other defaults.
+  Letter, and Colour / 2-Sided / Letter. The colour preset selects a supported
+  explicit long-edge choice, or a generic 2-sided Print Style if available.
+  If binding cannot be determined, the app warns you that binding remains
+  unchanged. Explicit short-edge-only and ambiguous mappings are not applied.
+  They do not modify unrelated defaults.
 - To make your own preset, in Queue Defaults configure the desired values.
 - Under Quick-deploy presets, click Create preset, name it, and choose the
   settings to include (all or just the ones you changed). Save preset.

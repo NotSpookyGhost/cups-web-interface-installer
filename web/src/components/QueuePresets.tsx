@@ -61,7 +61,7 @@ export function QueuePresets({ printer, options, draft, changes, disabled, onBus
       const result = await api.applyPreset(printer.name,"id" in preset ? preset.id : preset.name, "id" in preset);
       if (result.options.printer_name !== printer.name) throw new Error('The queue changed. Reload its defaults.');
       onApplied(result.options.general);
-      setMessage(result.changed ? `Applied ${preset.name}. CUPS confirmed ${result.changed} changed defaults.` : `${preset.name} is already applied.`);
+      setMessage((result.changed ? `Applied ${preset.name}. CUPS confirmed ${result.changed} changed defaults.` : `${preset.name} is already applied.`) + (result.notice ? ` ${result.notice}` : ""));
     } catch (err) {
       setError(errorText(err));
       // An unsuccessful verification is not an assurance that CUPS made no changes.
@@ -112,7 +112,7 @@ export function QueuePresets({ printer, options, draft, changes, disabled, onBus
     {builtins.length > 0 && <div className="mt-4">
       <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Included presets</p>
       <ul className="mt-2 grid gap-2 sm:grid-cols-2">{builtins.map(p=><li key={p.id} className="flex flex-wrap items-center gap-2 rounded-md border border-slate-200 p-3 dark:border-slate-700">
-        <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{p.name}</p><p className="text-xs text-slate-500">{p.unsupported.length ? 'Unsupported: '+p.unsupported.join(', ') : 'Compatible'}</p></div>
+        <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{p.name}</p><p className="text-xs text-slate-500">{p.unsupported.length ? 'Unsupported: '+p.unsupported.join(', ') : 'Compatible'}</p>{!p.unsupported.length && p.notice && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">{p.notice}</p>}</div>
         <button type="button" className={primary} disabled={!!p.unsupported.length || pending || disabled || busy || creating} aria-label={`Apply ${p.name}`} onClick={()=>void apply(p)}>Apply preset</button>
       </li>)}</ul>
     </div>}

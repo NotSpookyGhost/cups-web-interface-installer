@@ -46,3 +46,9 @@ test('portable can explicitly align an unchanged queue setting without touching 
   assert.deepEqual(changedDefaults(rows, saved, saved), {});
   assert.deepEqual(changedDefaults(rows, saved, saved, new Set(['PageSize'])), { PageSize: 'Letter' });
 });
+
+test('Canon Print Style appears in Quick Setup and Finishing', () => {
+  const canon = make('CNPrintStyle','Print Style',['1','2']);
+  assert.equal(optionsForTab([canon],'quick')[0], canon);
+  assert.equal(optionSection(canon),'finishing');
+});
