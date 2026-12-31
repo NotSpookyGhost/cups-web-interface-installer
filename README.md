@@ -23,6 +23,42 @@ From 1.0.9, the portable app opens a simple local printer list with Default opti
 
 Extract the Portable ZIP to a writable USB drive (or a local folder). Open **CUPS Web UI Portable.app**, change printer options, close it, then eject the USB drive. Its orange icon and window title distinguish it from the installed green app. Both editions use the same CUPS defaults and run only while open; neither installs a login service. macOS 14+ and Intel/Apple Silicon are supported by the universal build. The packages are not Developer ID signed or notarized.
 
+#### Portable walkthrough
+
+[Download the v1.0.11 Portable ZIP](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/download/v1.0.11/CUPS-Web-UI-1.0.11-Portable-Unsigned.zip). Use Windows to prepare the USB drive and macOS to run the app.
+
+<details>
+<summary>Steps 1–4: Prepare the USB drive on Windows</summary>
+
+![Step 1: Extract the Portable ZIP in Windows](./docs/portable/step-01.png)
+
+![Step 2: Open the extracted folder](./docs/portable/step-02.png)
+
+![Step 3: Copy CUPS Web UI Portable.app intact](./docs/portable/step-03.png)
+
+![Step 4: Paste the folder onto the USB drive and eject it](./docs/portable/step-04.png)
+
+</details>
+
+<details>
+<summary>Steps 5–9: Apply a preset, print a test page and eject the drive on macOS</summary>
+
+![Step 5: Open the portable app in Finder on the Mac](./docs/portable/step-05.png)
+
+![Step 6: Choose Default options for the target printer](./docs/portable/step-06.png)
+
+![Step 7: Apply Black & White · 1-Sided · Letter](./docs/portable/step-07.png)
+
+**Apply preset** saves the defaults. You do not need to click **Save Defaults** again.
+
+![Step 8: Check the defaults and click Send test print](./docs/portable/step-08.png)
+
+A job number confirms submission, not physical output. Check the printed page. To verify one-sided printing, print a two-page Letter document with colour using the queue defaults. Look for two separate sheets with grey output and blank backs.
+
+![Step 9: Close the app and eject the USB drive in Finder](./docs/portable/step-09.png)
+
+</details>
+
 ### Quick-deploy presets
 
 Open a queue's Default Options. Two included presets set Letter paper, monochrome one-sided or colour long-edge two-sided (only when all three recognized driver choices are supported). Use **Export** and **Import preset** to share individual JSON presets; importing does not modify any queue or overwrite a duplicate name. To create your own, configure the desired values, use **Create preset**, choose which options to include, then save the named preset. Saving a preset does not modify the queue. On another queue, click **Apply preset** to set the defaults in one operation. The exact option keys and choices must exist on the destination driver; mismatches block application before any write. The app checks CUPS readback. Credentials and installable accessories are excluded. On the portable version, the preset file **CUPS Web UI Presets.json** lives beside the .app. Preserve that file when updating the app; no queue names, addresses, logs or jobs are stored. The installed app stores presets in the local user profile. See the [Start Here guide](./packaging/macos/START-HERE.txt) included in the ZIP for Windows and Mac USB preparation.
