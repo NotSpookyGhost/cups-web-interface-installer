@@ -6,6 +6,7 @@ This fork adds an on-demand macOS app for managing CUPS print queues. Install it
 
 | Version | What changed | Installer |
 | --- | --- | --- |
+| **1.0.15** | Portable preset cards stay on one line; binding details are available in a tooltip. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.15) |
 | **1.0.14** | Compact portable workspace: click a queue for presets and Quick Setup, with saved presets in a collapsible list. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.14) |
 | **1.0.13** | Portable ZIP includes the nine-page [illustrated guide](./docs/portable/CUPS-Portable-Quick-Guide.pdf) beside the app. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.13) |
 | **1.0.12** | Supports driver-labelled 2-sided Print Style presets (including Canon-style queues); explicitly selects long-edge binding when offered, otherwise preserves binding and warns the user. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.12) |
@@ -28,7 +29,7 @@ Extract the Portable ZIP to a writable USB drive (or a local folder). Open **CUP
 
 #### Portable walkthrough
 
-[Download the v1.0.14 Portable ZIP](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/download/v1.0.14/CUPS-Web-UI-1.0.14-Portable-Unsigned.zip). Use Windows to prepare the USB drive and macOS to run the app. The screenshots show v1.0.11; preset compatibility depends on your printer driver.
+[Download the v1.0.15 Portable ZIP](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/download/v1.0.15/CUPS-Web-UI-1.0.15-Portable-Unsigned.zip). Use Windows to prepare the USB drive and macOS to run the app. The screenshots show v1.0.11; preset compatibility depends on your printer driver.
 
 <table>
   <tr>
@@ -55,7 +56,7 @@ Extract the Portable ZIP to a writable USB drive (or a local folder). Open **CUP
 
 ### Quick-deploy presets
 
-Open a queue's Default Options. Two included presets set Letter paper, monochrome one-sided or colour two-sided (only when all three recognized driver choices are supported). Duplex uses explicit long-edge settings where offered; if the driver exposes only a generic 2-sided Print Style and no unambiguous long-edge binding, it preserves binding and displays a warning. Explicit short-edge-only and ambiguous mappings remain unsupported. Use **Export** and **Import preset** to share individual JSON presets; importing does not modify any queue or overwrite a duplicate name. To create your own, configure the desired values, use **Create preset**, choose which options to include, then save the named preset. Saving a preset does not modify the queue. On another queue, click **Apply preset** to set the defaults in one operation. The exact option keys and choices must exist on the destination driver; mismatches block application before any write. The app checks CUPS readback. Credentials and installable accessories are excluded. On the portable version, the preset file **CUPS Web UI Presets.json** lives beside the .app. Preserve that file when updating the app; no queue names, addresses, logs or jobs are stored. The installed app stores presets in the local user profile. See the [Start Here guide](./packaging/macos/START-HERE.txt) included in the ZIP for Windows and Mac USB preparation.
+Open a queue's Default Options. Two included presets set Letter paper, monochrome one-sided or colour two-sided (only when all three recognized driver choices are supported). Duplex uses explicit long-edge settings where offered; if the driver exposes only a generic 2-sided Print Style and no unambiguous long-edge binding, it preserves binding (the portable preset’s Apply tooltip explains this, and the apply result reports it). Explicit short-edge-only and ambiguous mappings remain unsupported. Use **Export** and **Import preset** to share individual JSON presets; importing does not modify any queue or overwrite a duplicate name. To create your own, configure the desired values, use **Create preset**, choose which options to include, then save the named preset. Saving a preset does not modify the queue. On another queue, click **Apply preset** to set the defaults in one operation. The exact option keys and choices must exist on the destination driver; mismatches block application before any write. The app checks CUPS readback. Credentials and installable accessories are excluded. On the portable version, the preset file **CUPS Web UI Presets.json** lives beside the .app. Preserve that file when updating the app; no queue names, addresses, logs or jobs are stored. The installed app stores presets in the local user profile. See the [Start Here guide](./packaging/macos/START-HERE.txt) included in the ZIP for Windows and Mac USB preparation.
 
 ### Using the macOS app
 

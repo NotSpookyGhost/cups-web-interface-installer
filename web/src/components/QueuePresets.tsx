@@ -115,8 +115,15 @@ export function QueuePresets({ compact = false, printer, options, draft, changes
     {builtins.length > 0 && <div className="mt-4">
       {!compact && <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Included presets</p>}
       <ul className="mt-2 grid gap-2 sm:grid-cols-2">{builtins.map(p=><li key={p.id} className="flex flex-wrap items-center gap-2 rounded-md border border-slate-200 p-3 dark:border-slate-700">
-        <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{p.name}</p><p className="text-xs text-slate-500">{p.unsupported.length ? 'Unsupported: '+p.unsupported.join(', ') : compact ? '' : 'Compatible'}</p>{!p.unsupported.length && p.notice && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">{compact ? compactNotice(p.notice) : p.notice}</p>}</div>
-        <button type="button" className={primary} disabled={!!p.unsupported.length || pending || disabled || busy || creating} aria-label={`Apply ${p.name}`} onClick={()=>void apply(p)}>{compact ? "Apply" : "Apply preset"}</button>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">{p.name}</p>
+          {(p.unsupported.length > 0 || !compact) && <p className="text-xs text-slate-500">{p.unsupported.length ? 'Unsupported: '+p.unsupported.join(', ') : 'Compatible'}</p>}
+          {!compact && !p.unsupported.length && p.notice && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">{p.notice}</p>}
+        </div>
+        <span className={compact && !p.unsupported.length && p.notice ? "portable-preset-info relative inline-flex shrink-0" : "contents"}>
+          <button type="button" className={primary} disabled={!!p.unsupported.length || pending || disabled || busy || creating} aria-label={`Apply ${p.name}`} aria-describedby={compact && !p.unsupported.length && p.notice ? `preset-notice-${p.id}` : undefined} onClick={()=>void apply(p)}>{compact ? "Apply" : "Apply preset"}</button>
+          {compact && !p.unsupported.length && p.notice && <span id={`preset-notice-${p.id}`} role="tooltip" className="portable-preset-tooltip rounded-md border border-slate-300 bg-white p-2 text-xs text-slate-800 shadow-lg dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">{compactNotice(p.notice)}</span>}
+        </span>
       </li>)}</ul>
     </div>}
     {data && <>

@@ -37,3 +37,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 }
 /* This noninteractive heading receives programmatic focus on navigation only. */
 .portable-defaults #queue-defaults-heading:focus { outline: none; }
+
+/* Driver binding details are available on demand, not a second card line. */
+.portable-preset-tooltip {
+  position: absolute; z-index: 10; top: 100%; right: 0; width: max-content;
+  max-width: 15rem; opacity: 0; pointer-events: none;
+}
+.portable-preset-info:hover .portable-preset-tooltip,
+.portable-preset-info:focus-within .portable-preset-tooltip { opacity: 1; pointer-events: auto; }

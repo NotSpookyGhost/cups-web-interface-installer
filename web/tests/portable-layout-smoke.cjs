@@ -74,6 +74,22 @@ async function main() {
     await select.focus();
     await page.keyboard.press('Enter');
     await page.getByRole('button',{name:'Apply '+builtins[1].name}).waitFor();
+    // The colour card contains no always-visible binding explanation; the
+    // existing Apply button exposes it to keyboard, mouse and screen readers.
+    const colourApply = page.getByRole('button',{name:'Apply '+builtins[1].name});
+    const tooltip = page.getByRole('tooltip');
+    await page.mouse.move(2,2);
+    assert.equal(await tooltip.evaluate(el=>getComputedStyle(el).opacity),'0');
+    assert.equal(await colourApply.getAttribute('aria-describedby'),await tooltip.getAttribute('id'));
+    await colourApply.focus();
+    assert.equal(await tooltip.evaluate(el=>getComputedStyle(el).opacity),'1');
+    assert.match(await tooltip.textContent(),/Binding unchanged/);
+    await page.getByRole('button',{name:'Apply '+builtins[0].name}).focus();
+    assert.equal(await tooltip.evaluate(el=>getComputedStyle(el).opacity),'0');
+    await colourApply.hover();
+    assert.equal(await tooltip.evaluate(el=>getComputedStyle(el).opacity),'1');
+    await page.mouse.move(2,2);
+    assert.equal(await tooltip.evaluate(el=>getComputedStyle(el).opacity),'0');
     const mainControls = [page.getByRole('button',{name:'Apply '+builtins[0].name}),page.getByRole('button',{name:'Apply '+builtins[1].name}),page.getByRole('button',{name:'Show saved presets (20)'}),...['Paper Size','Paper Source','Color Mode','Print Style'].map(label=>page.getByLabel(label,{exact:true})),page.getByRole('button',{name:'Save Defaults'}),page.getByRole('button',{name:'Test print',exact:true})];
     const fit = async (width,height,controls=mainControls) => {
       await page.setViewportSize({width,height});
@@ -93,6 +109,7 @@ async function main() {
     await page.getByRole('button',{name:'Hide saved presets (20)'}).click();
     await page.getByRole('button',{name:'Apply '+builtins[1].name}).click();
     await page.getByText(/Applied Colour/).waitFor();
+    await page.getByText(/Applied Colour.*Binding unchanged/).waitFor();
     assert.equal(await page.getByLabel('Print Style').inputValue(),'Duplex');
     assert.equal(writes.length,1);
     await page.getByLabel('Paper Size').selectOption('A4');
