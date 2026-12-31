@@ -24,7 +24,7 @@ Portable follows the Mac's light or dark appearance. It clears conflicting setti
 
 ## Portable walkthrough
 
-Click any screenshot to enlarge it. These images show an earlier version. In 1.1.0, clicking the printer row opens its settings directly.
+Click any screenshot to enlarge it. Steps 6–9 show Portable 1.1.0 in dark mode using a demo printer.
 
 <table>
   <tr>
@@ -37,15 +37,15 @@ Click any screenshot to enlarge it. These images show an earlier version. In 1.1
   </tr>
   <tr>
     <td width="50%" valign="top"><a href="./docs/portable/step-05.png"><img src="./docs/portable/step-05.png" alt="Open the app on the Mac." width="100%"></a><br><strong>5.</strong> Open the app on the Mac.</td>
-    <td width="50%" valign="top"><a href="./docs/portable/step-06.png"><img src="./docs/portable/step-06.png" alt="Select Default options for your printer." width="100%"></a><br><strong>6.</strong> Select Default options for your printer.</td>
+    <td width="50%" valign="top"><a href="./docs/portable/step-06.png"><img src="./docs/portable/step-06.png" alt="Click your printer row." width="100%"></a><br><strong>6.</strong> Click your printer row.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><a href="./docs/portable/step-07.png"><img src="./docs/portable/step-07.png" alt="Apply Black &amp; White · 1-Sided · Letter." width="100%"></a><br><strong>7.</strong> Apply Black &amp; White · 1-Sided · Letter.</td>
-    <td width="50%" valign="top"><a href="./docs/portable/step-08.png"><img src="./docs/portable/step-08.png" alt="Check the defaults and send a test print." width="100%"></a><br><strong>8.</strong> Check the defaults and send a test print.</td>
+    <td width="50%" valign="top"><a href="./docs/portable/step-08.png"><img src="./docs/portable/step-08.png" alt="Check the defaults, then click Test print." width="100%"></a><br><strong>8.</strong> Check the defaults, then click Test print.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><a href="./docs/portable/step-09.png"><img src="./docs/portable/step-09.png" alt="Close the app and eject the USB drive." width="100%"></a><br><strong>9.</strong> Close the app and eject the USB drive.</td>
-    <td width="50%" valign="top"><strong>Print check</strong><br>Apply preset saves the defaults. A job number confirms submission, not paper output. To check one-sided printing, print two Letter pages with colour using the queue defaults. Expect two sheets with grey output and blank backs.</td>
+    <td width="50%" valign="top"><strong>Print check</strong><br>Apply saves the defaults immediately. A job number confirms submission, not paper output. To check one-sided printing, print two Letter pages with colour using the queue defaults. Expect two sheets with grey output and blank backs.</td>
   </tr>
 </table>
 
