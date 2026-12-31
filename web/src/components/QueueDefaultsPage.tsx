@@ -241,24 +241,30 @@ export function QueueDefaultsPage({ printer, onCancel, onSaved, portable = false
                         const id = `default-input-${option.key}`;
                         const changed = Object.hasOwn(changes, option.key);
                         const quickPortable = portable && tab === 'quick';
+                        const userOverride = !!option.driver_default && !!option.current_value && option.driver_default !== option.current_value;
+                        const alignUser = portable && userOverride && !changed && selectableChoice(option, option.driver_default!) && (
+                          <button type="button" disabled={saving} className="shrink-0 text-xs font-semibold text-brand-700 underline dark:text-brand-300"
+                            title={`Current user setting: ${option.choices.find(c => c.name === option.current_value)?.label || option.current_value}. Save to align it with this queue default.`}
+                            aria-label={`Use queue default for ${option.display_name || option.key}`}
+                            onClick={() => {
+                              setDraft(previous => ({ ...previous, [option.key]: option.driver_default! }));
+                              setUseQueueDefaults(previous => new Set([...previous, option.key]));
+                              setSaveError(null); setMessage('');
+                            }}>Use queue default</button>
+                        );
                         const notes = <>
-                              {changed && <span className="text-xs font-medium text-brand-700 dark:text-brand-300">Changed</span>}
-                              {!option.driver_default && <p className="text-xs text-amber-700 dark:text-amber-400">Queue default could not be read; displayed value may be a user override.</p>}
-                              {option.driver_default && option.current_value && option.driver_default !== option.current_value &&
-                                <div className="text-xs text-amber-700 dark:text-amber-400">
-                                  {portable ? <>User setting: {option.choices.find(c => c.name === option.current_value)?.label || option.current_value}. {changed ? 'Aligns on save.' : 'Kept unless applied.'}
-                                    {!changed && selectableChoice(option, option.driver_default) && <button type="button" disabled={saving} className="ml-1 font-semibold underline" onClick={() => {
-                                      setDraft(previous => ({ ...previous, [option.key]: option.driver_default! }));
-                                      setUseQueueDefaults(previous => new Set([...previous, option.key]));
-                                      setSaveError(null); setMessage('');
-                                    }}>Use queue default</button>}
-                                  </> : <>This user has a different value ({option.current_value}); it will not be changed.</>}
-                                </div>}
+                          {changed && <span className="text-xs font-medium text-brand-700 dark:text-brand-300">Changed</span>}
+                          {!option.driver_default && <p className="text-xs text-amber-700 dark:text-amber-400">Queue default could not be read; displayed value may be a user override.</p>}
+                          {!portable && userOverride && <div className="text-xs text-amber-700 dark:text-amber-400">This user has a different value ({option.current_value}); it will not be changed.</div>}
+                          {!quickPortable && alignUser}
                         </>;
                         return (
                           <div key={option.key} className={quickPortable ? "portable-quick-field min-w-0" : "grid min-w-0 gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,21rem)] sm:items-center sm:gap-6"}>
                             <div className="min-w-0">
-                              <label htmlFor={id} className="block break-words text-sm font-semibold">{option.display_name || option.key}</label>
+                              <div className={quickPortable ? "flex min-w-0 flex-wrap items-baseline justify-between gap-x-2" : "contents"}>
+                                <label htmlFor={id} className="block min-w-0 break-words text-sm font-semibold">{option.display_name || option.key}</label>
+                                {quickPortable && alignUser}
+                              </div>
                               {tab === 'advanced' && <p className="break-all font-mono text-xs text-slate-500 dark:text-slate-400">{option.key}</p>}
                               {!quickPortable && notes}
                             </div>

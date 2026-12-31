@@ -5,7 +5,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 out="${1:-"$root/dist"}"
 mkdir -p "$out"
-version=1.0.16
+version=1.1.0
+version_flag="-X github.com/PaperCutSoftware/cups-web-interface/internal/version.Version=$version"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 app="$stage/payload/CUPS Web UI.app"
@@ -15,7 +16,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 binary="$app/Contents/MacOS/cups-webui"
 for arch in arm64 amd64; do
   (cd "$root" && CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" \
-    go build -trimpath -ldflags="-s -w" -o "$stage/server-$arch" ./cmd/cups-webui)
+    go build -trimpath -ldflags="-s -w $version_flag" -o "$stage/server-$arch" ./cmd/cups-webui)
 done
 /usr/bin/lipo -create "$stage/server-arm64" "$stage/server-amd64" -output "$binary"
 chmod 0755 "$binary"
@@ -38,7 +39,7 @@ ditto "$app" "$portable"
 (cd "$root/web" && npm run build:portable)
 for arch in arm64 amd64; do
   (cd "$root" && CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" \
-    go build -tags portable -trimpath -ldflags="-s -w" -o "$stage/portable-server-$arch" ./cmd/cups-webui)
+    go build -tags portable -trimpath -ldflags="-s -w $version_flag" -o "$stage/portable-server-$arch" ./cmd/cups-webui)
 done
 /usr/bin/lipo -create "$stage/portable-server-arm64" "$stage/portable-server-amd64" -output "$portable/Contents/MacOS/cups-webui"
 chmod 0755 "$portable/Contents/MacOS/cups-webui"
@@ -53,9 +54,14 @@ done
 /usr/bin/plutil -replace CFBundleIdentifier -string app.bytedev.cups-webui.portable "$portable/Contents/Info.plist"
 /usr/bin/plutil -replace CFBundleName -string "CUPS Web UI Portable" "$portable/Contents/Info.plist"
 /usr/bin/plutil -replace CFBundleDisplayName -string "CUPS Web UI Portable" "$portable/Contents/Info.plist"
+# Explicitly opt in to the system's native Aqua/Dark Aqua appearance.
+/usr/bin/plutil -insert NSRequiresAquaSystemAppearance -bool false "$portable/Contents/Info.plist"
 /usr/bin/codesign --force --sign - "$portable"
 /usr/bin/codesign --verify --deep --strict "$portable"
 /usr/bin/codesign --verify --deep --strict "$app"
+# The bundled server and native bundle must report the same release.
+test "$("$app/Contents/MacOS/cups-webui" --version)" = "cups-webui $version"
+test "$("$portable/Contents/MacOS/cups-webui" --version)" = "cups-webui $version"
 zip="$out/CUPS-Web-UI-$version-Portable-Unsigned.zip"
 cp "$here/START-HERE.txt" "$stage/portable/START-HERE.txt"
 cp "$root/docs/portable/CUPS-Portable-Quick-Guide.pdf" "$stage/portable/CUPS-Portable-Quick-Guide.pdf"

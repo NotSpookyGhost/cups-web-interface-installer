@@ -6,6 +6,18 @@
 @custom-variant dark (&:where(.dark, .dark *));
 @theme {
  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+ /* Portable surfaces use neutral greys, without the blue cast of slate. */
+ --color-slate-50: #fafafa;
+ --color-slate-100: #f4f4f4;
+ --color-slate-200: #e4e4e4;
+ --color-slate-300: #d1d1d1;
+ --color-slate-400: #a3a3a3;
+ --color-slate-500: #717171;
+ --color-slate-600: #525252;
+ --color-slate-700: #424242;
+ --color-slate-800: #303030;
+ --color-slate-900: #282828;
+ --color-slate-950: #202020;
  --color-brand-50: #fff4e8;
  --color-brand-300: #fdba74;
  --color-brand-400: #fb923c;
@@ -15,8 +27,12 @@
  --color-brand-800: #7c2d12;
  --color-brand-950: #431407;
 }
-:root { color-scheme: light; }
-:root.dark { color-scheme: dark; }
+:root { color-scheme: light dark; background: #fff; }
+@media (prefers-color-scheme: dark) {
+  :root { background: #202020; }
+}
+:root.dark { color-scheme: dark; --color-slate-500: #aaa; }
+:root:not(.dark) { color-scheme: light; }
 button:not(:disabled), summary { cursor: pointer; }
 button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; }
 
@@ -26,7 +42,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .portable-defaults footer button { padding-block: .375rem; padding-inline: .75rem; }
 .portable-defaults select { padding-block: .375rem; }
 /* Each pair shares label, control, and note tracks. Driver labels can wrap
-   and override warnings can grow without shifting the adjacent control. */
+   and actions and genuine warnings can grow without shifting the adjacent control. */
 .portable-quick-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .375rem 1rem; }
 .portable-quick-field {
   display: grid; grid-row: span 3; grid-template-rows: subgrid;

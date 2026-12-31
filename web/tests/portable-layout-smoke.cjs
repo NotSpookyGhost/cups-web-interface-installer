@@ -26,6 +26,7 @@ let options = [
 ];
 const saved = Array.from({ length: 20 }, (_, i) => ({ name: 'Custom office preset ' + (i+1), options: {PageSize: 'Letter'} }));
 const writes = [], prints = [];
+let failNextSave = false;
 const server = http.createServer((req,res) => {
   const url = new URL(req.url,'http://localhost');
   const file = path.join(dist,url.pathname === '/' ? 'index.html' : url.pathname);
@@ -52,6 +53,7 @@ async function main() {
       else if(key.endsWith('/options')&&method==='GET') body={printer_name:queue,general:options,accessories:[]};
       else if(key.endsWith('/options')&&method==='PUT') {
         const values=req.postDataJSON().options;writes.push(values);
+        if(failNextSave){failNextSave=false;await route.fulfill({status:409,json:{error:"Queue defaults were saved, but user overrides could not all be cleared. Reload the queue."}});return;}
         options=options.map(o=>values[o.key]===undefined?o:{...o,current_value:values[o.key],driver_default:values[o.key]});
         body={};
       } else if(key.endsWith('/apply')) {
@@ -121,6 +123,8 @@ async function main() {
       return geometry;
     };
     await fit(1000,700); await aligned(); await screenshot('portable-defaults-1000x700');
+    assert.equal(await page.getByText(/User setting:|Kept unless applied/).count(),0);
+    await page.getByRole('button',{name:'Use queue default for Color Mode'}).waitFor();
     await fit(1000,728);
     await fit(900,600); await aligned(); await screenshot('portable-defaults-900x600');
     await page.getByRole('button',{name:'Show saved presets (20)'}).click();
@@ -138,6 +142,7 @@ async function main() {
     await page.getByRole('button',{name:'Save Defaults'}).click();
     await page.getByText('Defaults saved and verified.').waitFor();
     assert.deepEqual(writes[1],{PageSize:'A4'});
+    assert.equal(options.find(o=>o.key==='CNColorMode').current_value,'Color','Untouched user override changed');
     await page.getByRole('button',{name:'Test print',exact:true}).click();
     await page.getByText('Test page submitted to CUPS (job 123).').waitFor();
     assert.equal(prints.length,2);
@@ -154,12 +159,50 @@ async function main() {
     await page.getByRole('button',{name:'Default options for '+name}).click();
     await page.getByRole('button',{name:'Apply '+builtins[1].name}).waitFor();
     await aligned();
+    const theme = async (dark) => {
+      await page.waitForFunction(d=>document.documentElement.classList.contains('dark')===d,dark);
+      const colors=await page.evaluate(()=>{
+        const shell = getComputedStyle(document.querySelector('#root > div')).backgroundColor;
+        const field = getComputedStyle(document.getElementById('default-input-CNColorMode')).backgroundColor;
+        return [shell,field];
+      });
+      assert.deepEqual(colors,dark ? ['rgb(32, 32, 32)','rgb(40, 40, 40)'] : ['rgb(255, 255, 255)','rgb(255, 255, 255)']);
+    };
+    await theme(true);
     await screenshot('portable-dark-1000x700');
+    await page.emulateMedia({colorScheme:'light'});
+    await theme(false);
+    await aligned();
+    assert.equal(await page.getByLabel('Print Style').inputValue(),'Duplex');
+    await screenshot('portable-light-1000x700');
+    await page.emulateMedia({colorScheme:'dark'});
+    await theme(true);
+
+    // Align a conflicting user override while the selected queue value is
+    // already the desired value. No unrelated defaults may be written.
+    assert.equal(await page.getByLabel('Color Mode',{exact:true}).inputValue(),'Mono');
+    const align = page.getByRole('button',{name:'Use queue default for Color Mode'});
+    assert.match(await align.getAttribute('title'),/Current user setting: Color/);
+    await align.click();
+    await page.getByRole('button',{name:'Save Defaults'}).click();
+    await page.getByText('Defaults saved and verified.').waitFor();
+    assert.deepEqual(writes[2],{CNColorMode:'Mono'});
+    assert.equal(options.find(o=>o.key==='CNColorMode').current_value,'Mono');
+    assert.equal(await align.count(),0);
+
+    // An actual failed update must still visibly report it and require
+    // review instead of silently presenting a success.
+    failNextSave=true;
+    await page.getByLabel('Color Mode',{exact:true}).selectOption('Color');
+    await page.getByRole('button',{name:'Save Defaults'}).click();
+    await page.getByRole('alert').filter({hasText:'user overrides could not all be cleared'}).waitFor();
+    assert.deepEqual(writes[3],{CNColorMode:'Color'});
+    assert.equal(await page.getByRole('button',{name:'Test print',exact:true}).isDisabled(),true);
 
     // A wrapped driver label and missing queue default must not move the
-    // neighbouring select. Test two distinct warnings in separate pairs.
+    // neighbouring select. Test missing defaults and override alignment in separate pairs.
     options=options.map(o=>o.key==='InputSlot' ? {...o,display_name:'Paper Source / Automatic drawer selection when the requested media is available in a matching supported feeder or bypass tray'} :
-      o.key==='PageSize' ? {...o,driver_default:undefined} : o);
+      o.key==='PageSize' ? {...o,driver_default:undefined} : o.key==='CNColorMode' ? {...o,current_value:'Color'} : o);
     await page.reload();
     await page.getByRole('button',{name:'Default options for '+name}).click();
     await page.getByRole('button',{name:'Apply '+builtins[1].name}).waitFor();
@@ -168,7 +211,8 @@ async function main() {
     const wrapped=await aligned();
     assert(wrapped[1].label.height>wrapped[0].label.height,'Fixture did not wrap its driver label');
     assert.match(wrapped[0].warning,/Queue default could not be read/);
-    assert.match(wrapped[2].warning,/User setting/);
+    await page.getByRole('button',{name:'Use queue default for Color Mode'}).waitFor();
+    assert.equal(await page.getByText(/User setting:|Kept unless applied/).count(),0);
     await screenshot('portable-wrapped-labels-900x600');
     assert.deepEqual(errors,[]);
     console.log('Portable layout verified: 1000x700, 1000x728, 900x600, 20 saved presets, 540x400 scroll; keyboard, list test print, preset, defaults save, test print.');

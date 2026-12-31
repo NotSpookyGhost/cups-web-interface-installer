@@ -43,7 +43,7 @@ export default function PortableApp() {
     } catch(err){setError(err instanceof Error ? err.message : 'Could not submit test page.');}
     finally{active.current=false;setPrinting(null);}
   };
-  return <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+  return <div className="min-h-screen bg-white text-slate-900 dark:bg-slate-950 dark:text-slate-100">
     <header className="border-b border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
       <div className="mx-auto flex max-w-5xl items-center gap-2 px-4 py-2">
         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-600 text-white"><PrintIcon size={18}/></span>

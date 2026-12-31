@@ -283,6 +283,12 @@ static void did_finish(Obj self, Sel cmd, Obj note) {
     if (!window) { fail_and_quit("The application window could not be created."); return; }
     CALL(void,BoolCall)(window,selector("setReleasedWhenClosed:"),0);
     CALL(void,Size)(window,selector("setMinSize:"),(Size){540,400});
+#ifdef PORTABLE_PRESETS
+    /* Inherit the system Aqua/Dark Aqua appearance and use its dynamic native
+       window colour while WebKit loads the neutral, system-themed document. */
+    SET(window,"setAppearance:",NULL);
+    SET(window,"setBackgroundColor:",GET(class_named("NSColor"),"windowBackgroundColor"));
+#endif
     SET(window,"setTitle:",string(APP_DISPLAY_NAME));
     CALL(void)(window,selector("center"));
     SET(window,"makeKeyAndOrderFront:",NULL);

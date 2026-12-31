@@ -4,12 +4,15 @@
 
 This fork adds an on-demand macOS app for managing CUPS print queues. Install it from a USB drive or local copy, change your defaults, then close it. No Terminal commands or login auto-start are required for the packaged app.
 
+### Current release: 1.1.0
+
+[Download the full macOS installer or Portable ZIP](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.1.0). See the [complete cumulative 1.1.0 release notes](./packaging/macos/release-1.1.0.md) for all improvements included in this release.
+
+<details>
+<summary>Earlier releases</summary>
+
 | Version | What changed | Installer |
 | --- | --- | --- |
-| **1.0.16** | Portable Quick Setup aligns paired labels and controls; override notices appear below their settings. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.16) |
-| **1.0.15** | Portable preset cards stay on one line; binding details are available in a tooltip. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.15) |
-| **1.0.14** | Compact portable workspace: click a queue for presets and Quick Setup, with saved presets in a collapsible list. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.14) |
-| **1.0.13** | Portable ZIP includes the nine-page [illustrated guide](./docs/portable/CUPS-Portable-Quick-Guide.pdf) beside the app. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.13) |
 | **1.0.12** | Supports driver-labelled 2-sided Print Style presets (including Canon-style queues); explicitly selects long-edge binding when offered, otherwise preserves binding and warns the user. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.12) |
 | **1.0.11** | Portable applies queue defaults and clears conflicting user overrides for only the selected settings; manual and preset saves verify both. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.11) |
 | **1.0.10** | Queue-only defaults, stale queue guard, verified bulk defaults (installed edition), event and dialog fixes. Portable remains focused on single-queue defaults, presets and test prints. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.10) |
@@ -18,19 +21,20 @@ This fork adds an on-demand macOS app for managing CUPS print queues. Install it
 | **1.0.7** | Integrates PaperCut 0.2.0 queue names and issue filters, redesigned Add/Duplicate Queue drawers with location and sharing options, address and duplicate-name improvements, filter-aware diagnostic causes and version display. Keeps the dedicated Queue Defaults page, native on-demand app, green installed icon and orange USB Portable app. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.7) |
 | **1.0.6** | Integrates PaperCut queue creation and PPD upload fixes, job and printer diagnostics, local log filtering/export, dark-mode and dialog improvements, and preserves the dedicated Queue Defaults page and on-demand native app. Includes an orange-icon Portable app for USB. | [Release assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.6) |
 | **1.0.5** | Adds a white printer outline on a green app icon in Finder and the Dock. Includes the native window and on-demand behavior from 1.0.4. | [Download the unsigned 1.0.5 installer from release Assets](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/tag/v1.0.5) |
-| **1.0.4** | Opens in its own Mac window instead of a browser tab. The graphical installer tries to open the app once as the signed-in user. Closing the last window or choosing Quit stops the app and its local web server, not macOS printing. The app uses a private local session and does not install or enable a login service. | Test build, not published as a GitHub release. See the [macOS build and test notes](./packaging/macos/README.md). |
 | **1.0.3** | Replaces the long Default Options list with a dedicated **Queue Defaults** page: Quick Setup, Paper & Trays, Quality, Finishing, and Advanced. It uses driver-provided dropdowns and switches and includes option search. Save writes changed options and checks the result before returning to the queue list; Cancel returns without saving. Hardware accessories remain separate. Includes the restart fix. | [Download 1.0.3 from release Assets](https://github.com/NotSpookyGhost/cups-web-interface/releases/tag/v1.0.3) |
 | **1.0.2** | Adds an on-demand Mac installer and fixes the app blocking restart or shutdown. This older build opens the interface in your browser. | [Download 1.0.2 from release Assets](https://github.com/NotSpookyGhost/cups-web-interface/releases/tag/v1.0.2) |
 
+</details>
+
 ### Portable USB option
 
-From 1.0.9, the portable app opens a simple local printer list with Default options and Test print actions. It uses a separate compact frontend and disables unrelated management APIs. Full queue management remains in the installed edition.
+The portable app opens a compact local printer list. Click a queue directly for defaults or use its separate Test print action. It uses a separate compact frontend and disables unrelated management APIs. Full queue management remains in the installed edition.
 
 Extract the Portable ZIP to a writable USB drive (or a local folder). Open **CUPS Web UI Portable.app**, change printer options, close it, then eject the USB drive. Its orange icon and window title distinguish it from the installed green app. Both editions use the same CUPS defaults and run only while open; neither installs a login service. macOS 14+ and Intel/Apple Silicon are supported by the universal build. The packages are not Developer ID signed or notarized.
 
 #### Portable walkthrough
 
-[Download the v1.0.16 Portable ZIP](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/download/v1.0.16/CUPS-Web-UI-1.0.16-Portable-Unsigned.zip). Use Windows to prepare the USB drive and macOS to run the app. The screenshots show v1.0.11; preset compatibility depends on your printer driver.
+[Download the v1.1.0 Portable ZIP](https://github.com/NotSpookyGhost/cups-web-interface-installer/releases/download/v1.1.0/CUPS-Web-UI-1.1.0-Portable-Unsigned.zip). Use Windows to prepare the USB drive and macOS to run the app. The screenshots show an earlier interface; click the queue directly, use Apply for presets and Test print to submit a test page. Preset compatibility depends on your printer driver.
 
 <table>
   <tr>
@@ -64,7 +68,7 @@ Open a queue's Default Options. Two included presets set Letter paper, monochrom
 1. Open the `.pkg` to install **CUPS Web UI** in Applications. These packages are for macOS 14 or later on Intel and Apple Silicon, and are unsigned and not notarized.
 2. If the app does not open after installation, open it from **Finder → Applications → CUPS Web UI**.
 3. Select a queue’s **More options → Default Options**, make your changes, and click **Save Defaults**. Saved preferences for the queue remain with CUPS after the app closes.
-4. In 1.0.4 and newer, close the app window or choose **Quit CUPS Web UI**. In 1.0.2 or 1.0.3, quit the app itself; closing the browser tab alone does not quit it.
+4. Close the app window or choose **Quit CUPS Web UI**. The local server stops, but macOS printing and saved queue defaults remain.
 
 The packaged app does not remove any login service previously installed with the upstream tool. The original command-line workflow is documented below.
 
